@@ -1,0 +1,42 @@
+name: 云端一键编译安卓安装包 (APK)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取项目代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 配置 Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: 安装 Capacitor 依赖并同步前端资源
+        run: |
+          npm install
+          npx cap sync android
+
+      - name: 编译安卓 APK 安装包
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: 重命名并上传可安装的 超能力飞行棋.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: 超能力飞行棋-安卓安装包APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 90

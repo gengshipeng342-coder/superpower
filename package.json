@@ -1,0 +1,15 @@
+{
+  "name": "superpower-ludo",
+  "version": "1.0.0",
+  "description": "超能力飞行棋 · 星际舰队豪华联机版（权威WebSocket服务端 + 正俯视金属装甲沙盘 + 10张超能力卡 + AI机器人）",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node server/test_engine.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  }
+}

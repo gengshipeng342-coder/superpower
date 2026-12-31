@@ -1,0 +1,13 @@
+{
+  "appId": "com.starfleet.superpowerludo",
+  "appName": "超能力飞行棋",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#040914"
+  }
+}

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: superpower-ludo
+    runtime: node
+    plan: free
+    buildCommand: "echo Zero-dependency Node server ready"
+    startCommand: "node server/index.mjs"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"

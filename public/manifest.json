@@ -1,0 +1,14 @@
+{
+  "name": "超能力飞行棋 · 星际舰队",
+  "short_name": "超能飞行棋",
+  "description": "10种超能力卡豪华星际飞行棋，支持单机AI与2~4人在线联机",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#040914",
+  "theme_color": "#040914",
+  "icons": [
+    { "src": "./assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
