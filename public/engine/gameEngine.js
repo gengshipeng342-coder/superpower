@@ -1,9 +1,9 @@
-﻿// Authoritative Server Game Engine for Superpower Aeroplane Chess (瓒呰兘鍔涢琛屾)
+// Authoritative Server Game Engine for Superpower Aeroplane Chess (超能力飞行棋)
 import {
   SEAT_ORDER, FACTION_META, CARD_DEFS, WHEEL_SECTORS,
   FIRST_OUTER_IDX, PREV_FACTION, SHORTCUT_CROSS_HOME,
   getOuterIndex, getTileColor, getInitialHandSize
-} from '../shared/constants.mjs';
+} from '../shared/constants.js';
 
 const SKILL_ASK_MS = 10000;
 const IMMUNE_WINDOW_MS = 5000;
@@ -95,8 +95,8 @@ export class GameRoom {
 
   // ==================== LOBBY MANAGEMENT ====================
   addPlayer({ id, name, avatar, isAI = false, preferredSeat = null }) {
-    if (this.phase !== 'LOBBY') return { error: '娓告垙宸茬粡寮€濮嬶紝鏃犳硶涓€斿姞鍏? };
-    if (this.players.length >= 4) return { error: '鎴块棿宸叉弧锛堟渶澶?4 浜猴級' };
+    if (this.phase !== 'LOBBY') return { error: '游戏已经开始，无法中途加入' };
+    if (this.players.length >= 4) return { error: '房间已满（最多 4 人）' };
     const existing = this.getPlayerById(id);
     if (existing) {
       existing.connected = true;
@@ -114,7 +114,7 @@ export class GameRoom {
     const player = {
       id,
       seat,
-      name: (name || `鎸囨尌瀹?{this.players.length + 1}`).slice(0, 12),
+      name: (name || `指挥官${this.players.length + 1}`).slice(0, 12),
       avatar: avatar || defaultAvatars[seat],
       isAI,
       connected: true,
@@ -127,7 +127,7 @@ export class GameRoom {
     };
     this.players.push(player);
     if (!this.hostId && !isAI) this.hostId = id;
-    this.addLog(`銆愮郴缁熴€?{player.name}锛?{FACTION_META[seat].cn}锛夊姞鍏ヤ簡浣滄垬瀹, '#38bdf8');
+    this.addLog(`【系统】${player.name}（${FACTION_META[seat].cn}）加入了作战室`, '#38bdf8');
     this.sync();
     return { player };
   }
@@ -151,21 +151,21 @@ export class GameRoom {
     const target = this.getPlayerById(targetId);
     if (!target || target.id === this.hostId) return;
     this.players = this.players.filter(p => p.id !== targetId);
-    this.addLog(`銆愮郴缁熴€?{target.name} 绂诲紑浜嗕綔鎴樺`, '#94a3b8');
+    this.addLog(`【系统】${target.name} 离开了作战室`, '#94a3b8');
     this.sync();
   }
 
   // ==================== START GAME & ONE-TIME DEALING ====================
   startGame(requesterId) {
-    if (this.phase !== 'LOBBY') return { error: '娓告垙宸插湪杩涜涓? };
-    if (requesterId !== this.hostId) return { error: '浠呮埧涓诲彲浠ュ紑濮嬫父鎴? };
-    if (this.players.length < 2) return { error: '鑷冲皯闇€瑕?2 鍚嶇帺瀹讹紙鍙坊鍔?AI 鏈哄櫒浜猴級' };
+    if (this.phase !== 'LOBBY') return { error: '游戏已在进行中' };
+    if (requesterId !== this.hostId) return { error: '仅房主可以开始游戏' };
+    if (this.players.length < 2) return { error: '至少需要 2 名玩家（可添加 AI 机器人）' };
 
     // Sort players into clockwise seat order
     const orderMap = { red: 0, yellow: 1, green: 2, blue: 3 };
     this.players.sort((a, b) => orderMap[a.seat] - orderMap[b.seat]);
 
-    // Build 26-card deck (remove 缁撶洘鍗?in 2-player game!)
+    // Build 26-card deck (remove 结盟卡 in 2-player game!)
     const n = this.players.length;
     const handSize = getInitialHandSize(n);
     const deck = [];
@@ -175,7 +175,7 @@ export class GameRoom {
     }
     const shuffled = shuffle(deck);
 
-    // Enforce 4-player rule: max 1 缁堢偣杞崲鍗?per player
+    // Enforce 4-player rule: max 1 终点转换卡 per player
     const hands = this.players.map(() => []);
     const portalCounts = this.players.map(() => 0);
     const deferredPortals = [];
@@ -234,10 +234,10 @@ export class GameRoom {
     this.winnerSeat = null;
     this.rankings = [];
 
-    this.addLog(`銆愮郴缁熴€?{n}浜烘槦闄呭鎴樻寮忓紑濮嬶紒姣忎汉宸蹭竴娆℃€у彂鏀?${handSize} 寮犺秴鑳藉姏鍗?{n <= 2 ? '锛?浜哄眬宸茬Щ闄ょ粨鐩熷崱锛? : ''}`, '#facc15');
+    this.addLog(`【系统】${n}人星际对战正式开始！每人已一次性发放 ${handSize} 张超能力卡${n <= 2 ? '（2人局已移除结盟卡）' : ''}`, '#facc15');
     this.emitEvent('BROADCAST', {
-      title: `馃殌 ${n} 浜烘槦闄呰秴鑳藉姏椋炶妫嬫寮忓紑鎴橈紒`,
-      subtitle: `姣忎汉宸蹭竴娆℃€у彂鏀?${handSize} 寮犺秴鑳藉姏鍗★紝绁濆悇浣嶆寚鎸ュ畼鍒堕湼鏄熼棬锛乣,
+      title: `🚀 ${n} 人星际超能力飞行棋正式开战！`,
+      subtitle: `每人已一次性发放 ${handSize} 张超能力卡，祝各位指挥官制霸星门！`,
       color: '#38bdf8'
     });
 
@@ -329,16 +329,16 @@ export class GameRoom {
   skipSkillAsk(playerId) {
     const cur = this.getCurrentPlayer();
     if (!cur || cur.id !== playerId || this.phase !== 'SKILL_ASK') return;
-    this.addLog(`銆?{cur.name}銆戞湰杞斁寮冧娇鐢ㄦ妧鑳藉崱`, '#94a3b8');
+    this.addLog(`【${cur.name}】本轮放弃使用技能卡`, '#94a3b8');
     this.enterRollPhase();
   }
 
   // ==================== DICE & QUANTUM WHEEL ====================
   rollDice(playerId) {
     const cur = this.getCurrentPlayer();
-    if (!cur || cur.id !== playerId) return { error: '杩樻病杞埌浣犺鍔? };
+    if (!cur || cur.id !== playerId) return { error: '还没轮到你行动' };
     if (this.phase !== 'ROLL_WAIT' && this.phase !== 'ROLL_CHOICE' && this.phase !== 'SKILL_ASK') {
-      return { error: '褰撳墠闃舵涓嶈兘鎺烽瀛? };
+      return { error: '当前阶段不能掷骰子' };
     }
     const val = Math.floor(Math.random() * 6) + 1;
     this.lastDice = val;
@@ -348,7 +348,7 @@ export class GameRoom {
       this.extraRollEarned = true;
       cur.stats.sixes++;
     }
-    this.addLog(`馃幉 銆?{cur.name}銆戞幏鍑轰簡 ${val} 鐐癸紒${val === 6 ? '馃敟 濂栧姳杩炵画鍐嶆幏锛? : ''}`, FACTION_META[cur.seat].glow);
+    this.addLog(`🎲 【${cur.name}】掷出了 ${val} 点！${val === 6 ? '🔥 奖励连续再掷！' : ''}`, FACTION_META[cur.seat].glow);
     this.emitEvent('DICE_ROLLED', {
       playerId: cur.id,
       playerName: cur.name,
@@ -362,16 +362,16 @@ export class GameRoom {
 
   useQuantumWheel(playerId) {
     const cur = this.getCurrentPlayer();
-    if (!cur || cur.id !== playerId) return { error: '杩樻病杞埌浣犺鍔? };
-    if (cur.wheelCharges <= 0) return { error: '浣犳病鏈夊彲鐢ㄧ殑杞洏娆℃暟' };
+    if (!cur || cur.id !== playerId) return { error: '还没轮到你行动' };
+    if (cur.wheelCharges <= 0) return { error: '你没有可用的转盘次数' };
     if (this.phase !== 'ROLL_CHOICE' && this.phase !== 'ROLL_WAIT' && this.phase !== 'SKILL_ASK') {
-      return { error: '褰撳墠闃舵鏃犳硶浣跨敤杞洏' };
+      return { error: '当前阶段无法使用转盘' };
     }
     cur.wheelCharges--;
     const sectorIdx = Math.floor(Math.random() * WHEEL_SECTORS.length);
     const sector = WHEEL_SECTORS[sectorIdx];
     this.lastRollSource = 'wheel';
-    this.addLog(`馃帯 銆?{cur.name}銆戜娇鐢ㄨ浆鐩樻妧鑳藉崱锛侊紙鍓╀綑杞洏娆℃暟 ${cur.wheelCharges}锛塦, '#f59e0b');
+    this.addLog(`🎡 【${cur.name}】使用转盘技能卡！（剩余转盘次数 ${cur.wheelCharges}）`, '#f59e0b');
     this.emitEvent('WHEEL_SPUN', {
       playerId: cur.id,
       playerName: cur.name,
@@ -388,7 +388,7 @@ export class GameRoom {
     } else {
       this.lastDice = sector.val;
       this.pendingSteps = sector.val;
-      this.addLog(`馃帯 銆?{cur.name}銆戦噺瀛愯浆鐩樺仠鍦ㄣ€?{sector.val} 鐐广€戯紒`, '#facc15');
+      this.addLog(`🎡 【${cur.name}】量子转盘停在【${sector.val} 点】！`, '#facc15');
       this.afterStepsDetermined(cur, sector.val, false);
     }
     return { ok: true, sectorIdx, value: sector.val };
@@ -401,10 +401,10 @@ export class GameRoom {
     this.lastDice = n;
     this.pendingSteps = n;
     if (n === 6) this.extraRollEarned = true;
-    this.addLog(`馃幆 銆?{cur.name}銆戦€氳繃杞洏鑷€変簡 ${n} 鐐癸紒${n === 6 ? '馃敟 杩炴幏濂栧姳锛? : ''}`, '#facc15');
+    this.addLog(`🎯 【${cur.name}】通过转盘自选了 ${n} 点！${n === 6 ? '🔥 连掷奖励！' : ''}`, '#facc15');
     this.emitEvent('BROADCAST', {
-      title: `馃幆 銆?{cur.name}銆戣浆鐩樿嚜閫変簡 ${n} 鐐癸紒`,
-      subtitle: n === 6 ? '馃敟 绮惧噯閫?6锛屽彲璧烽骞跺啀鎺蜂竴娆★紒' : `绔嬪嵆閫夋嫨鎴樻満鍓嶈繘 ${n} 姝,
+      title: `🎯 【${cur.name}】转盘自选了 ${n} 点！`,
+      subtitle: n === 6 ? '🔥 精准选 6，可起飞并再掷一次！' : `立即选择战机前进 ${n} 步`,
       color: '#facc15',
       img: 'card_wheel'
     });
@@ -414,7 +414,7 @@ export class GameRoom {
   afterStepsDetermined(player, steps, isMoveCard) {
     const legal = this.getLegalMoves(player, steps, isMoveCard);
     if (legal.length === 0) {
-      this.addLog(`銆?{player.name}銆戠偣鏁?${steps} 鏃犲彲绉诲姩妫嬪瓙锛屽洖鍚堢粨鏉焋, '#94a3b8');
+      this.addLog(`【${player.name}】点数 ${steps} 无可移动棋子，回合结束`, '#94a3b8');
       this.finishTurnStep();
       return;
     }
@@ -541,7 +541,7 @@ export class GameRoom {
       }
     }
 
-    // 5. Enforce rule: 宸辨柟涓嶅厑璁稿彔鏈?(cannot land on own piece!)
+    // 5. Enforce rule: 己方不允许叠机 (cannot land on own piece!)
     if (zone !== 'finished') {
       if (this.hasOwnPieceAt(piece.seat, zone, outerIdx, homeLane, homeIdx, piece.id)) {
         return null;
@@ -570,28 +570,29 @@ export class GameRoom {
 
   executeMove(playerId, pieceId, isMoveCard = false, customSteps = null) {
     const cur = this.getCurrentPlayer();
-    if (!cur || cur.id !== playerId) return { error: '杩樻病杞埌浣犺鍔? };
-    if (!isMoveCard && this.phase !== 'MOVE_SELECT') return { error: '褰撳墠涓嶈兘绉诲姩妫嬪瓙' };
+    if (!cur || cur.id !== playerId) return { error: '还没轮到你行动' };
+    if (!isMoveCard && this.phase !== 'MOVE_SELECT') return { error: '当前不能移动棋子' };
 
     const piece = cur.pieces.find(pc => pc.id === pieceId);
-    if (!piece) return { error: '鏃犳晥妫嬪瓙' };
+    if (!piece) return { error: '无效棋子' };
     const steps = isMoveCard ? customSteps : this.pendingSteps;
     const sim = this.simulatePieceMove(piece, steps, isMoveCard);
-    if (!sim) return { error: '璇ユ瀛愭棤娉曟墽琛屾姝ユ暟锛堝彲鑳借Е鍙戝繁鏂逛笉鍙彔鏈烘垨鏈揪璧烽鏉′欢锛? };
+    if (!sim) return { error: '该棋子无法执行此步数（可能触发己方不可叠机或未达起飞条件）' };
 
-    // Save previous position for 鏃跺厜鍊掓祦鍗?    const prevPos = clonePosition(piece);
+    // Save previous position for 时光倒流卡
+    const prevPos = clonePosition(piece);
     piece.lastPos = prevPos;
 
     // Apply destination
     Object.assign(piece, sim.finalPos);
 
     let extraNotes = [];
-    if (sim.action === 'takeoff') extraNotes.push('寮瑰皠璧烽');
-    if (sim.jumped) extraNotes.push('鍚岃壊璺虫牸+4');
-    if (sim.shortcut) extraNotes.push('椋炶穬鏄熼檯鎹峰緞');
-    if (piece.zone === 'finished') extraNotes.push('馃弫 鎶佃揪鏄熼棬缁堢偣锛?);
+    if (sim.action === 'takeoff') extraNotes.push('弹射起飞');
+    if (sim.jumped) extraNotes.push('同色跳格+4');
+    if (sim.shortcut) extraNotes.push('飞跃星际捷径');
+    if (piece.zone === 'finished') extraNotes.push('🏁 抵达星门终点！');
 
-    this.addLog(`鉁堬笍 銆?{cur.name}銆?{sim.action === 'takeoff' ? '璧烽' : `绉诲姩 ${sim.effectiveSteps || steps} 鏍糮}${extraNotes.length ? '锛? + extraNotes.join(' 路 ') + '锛? : ''}`, FACTION_META[cur.seat].glow);
+    this.addLog(`✈️ 【${cur.name}】${sim.action === 'takeoff' ? '起飞' : `移动 ${sim.effectiveSteps || steps} 格`}${extraNotes.length ? '（' + extraNotes.join(' · ') + '）' : ''}`, FACTION_META[cur.seat].glow);
 
     // Check bombing (NOT allowed during Move Card, NOT allowed in shared home lane, NOT against Titan or Allied!)
     if (!isMoveCard && piece.zone !== 'finished') {
@@ -620,7 +621,7 @@ export class GameRoom {
       }
     }
 
-    // Check 缁堢偣杞崲鍗?auto-trigger when reaching 2 finished pieces!
+    // Check 终点转换卡 auto-trigger when reaching 2 finished pieces!
     if (piece.zone === 'finished') {
       const finCount = cur.pieces.filter(x => x.zone === 'finished').length;
       if (finCount === 2 && !cur.portalConverted) {
@@ -630,10 +631,10 @@ export class GameRoom {
           cur.portalConverted = true;
           cur.stats.skillsUsed++;
           const prevFac = FACTION_META[PREV_FACTION[cur.seat]].cn;
-          this.addLog(`馃寣 銆愯嚜鍔ㄨЕ鍙戙€?{cur.name} 宸叉湁 2 瀛愬埌杈剧粓鐐癸紝鑷姩鍙戝姩銆愮粓鐐硅浆鎹㈠崱銆戯紒鍓╀綑妫嬪瓙缁堢偣鏀归亾鑷炽€?{prevFac}銆戠粓鐐癸紒`, '#818cf8');
+          this.addLog(`🌌 【自动触发】${cur.name} 已有 2 子到达终点，自动发动【终点转换卡】！剩余棋子终点改道至【${prevFac}】终点！`, '#818cf8');
           this.emitEvent('BROADCAST', {
-            title: `馃寣 鑷姩瑙﹀彂锛併€?{cur.name}銆戝彂鍔ㄣ€愮粓鐐硅浆鎹㈠崱銆戯紒`,
-            subtitle: `2 瀛愬埌杈剧粓鐐癸紒鍓╀綑鎴樻満缁堢偣鎻愬墠鑷炽€?{prevFac}銆戠粓鐐瑰叆鍙ｏ紝杩涘叆缁堢偣 6 鏍煎悗鍙屾柟鍏卞瓨鍏嶇偢锛乣,
+            title: `🌌 自动触发！【${cur.name}】发动【终点转换卡】！`,
+            subtitle: `2 子到达终点！剩余战机终点提前至【${prevFac}】终点入口，进入终点 6 格后双方共存免炸！`,
             color: '#818cf8',
             img: 'card_portal'
           });
@@ -657,21 +658,21 @@ export class GameRoom {
 
     // Immunity checks: Titan or Alliance
     if (victimPiece.isTitan) {
-      this.addLog(`馃洝锔?銆?{victimPlayer.name}銆戠殑榛勯噾鏇胯韩鏃犵晱鑸版棤鏁屽厤鐤簡銆?{attackerPlayer.name}銆戠殑杞扮偢锛乣, '#facc15');
+      this.addLog(`🛡️ 【${victimPlayer.name}】的黄金替身无畏舰无敌免疫了【${attackerPlayer.name}】的轰炸！`, '#facc15');
       this.emitEvent('BROADCAST', {
-        title: `馃洝锔?鏇胯韩鏃犳晫鍏嶇柅杞扮偢锛乣,
-        subtitle: `銆?{victimPlayer.name}銆戠殑榛勯噾鏇胯韩鎴樿埌姣彂鏃犱激锛屽弻鏂瑰拰骞冲叡瀛橈紒`,
+        title: `🛡️ 替身无敌免疫轰炸！`,
+        subtitle: `【${victimPlayer.name}】的黄金替身战舰毫发无伤，双方和平共存！`,
         color: '#facc15',
         img: 'card_titan'
       });
       return;
     }
     if (this.isAllied(attackerPlayer.seat, victimPlayer.seat)) {
-      this.addLog(`馃 銆?{attackerPlayer.name}銆戜笌銆?{victimPlayer.name}銆戝浜庣粨鐩熺姸鎬侊紝鍜屽钩鍏卞瓨鏈桨鐐竊, '#34d399');
+      this.addLog(`🤝 【${attackerPlayer.name}】与【${victimPlayer.name}】处于结盟状态，和平共存未轰炸`, '#34d399');
       return;
     }
 
-    // Perform bomb: send victim back to hangar (saving lastPos so 鏃跺厜鍊掓祦鍗?can revive it!)
+    // Perform bomb: send victim back to hangar (saving lastPos so 时光倒流卡 can revive it!)
     const victimPreBombPos = clonePosition(victimPiece);
     victimPiece.lastPos = victimPreBombPos;
     victimPiece.zone = 'hangar';
@@ -680,7 +681,7 @@ export class GameRoom {
     victimPiece.homeIdx = -1;
     attackerPlayer.stats.bombs++;
 
-    this.addLog(`馃挜 銆?{attackerPlayer.name}銆戣桨鐐稿嚮钀戒簡銆?{victimPlayer.name}銆戠殑鎴樻満锛乣, '#fb7185');
+    this.addLog(`💥 【${attackerPlayer.name}】轰炸击落了【${victimPlayer.name}】的战机！`, '#fb7185');
     this.emitEvent('BOMB_HIT', {
       attackerName: attackerPlayer.name,
       victimName: victimPlayer.name,
@@ -713,7 +714,7 @@ export class GameRoom {
   respondPrivateBombDefense(playerId, defenseId, choice) {
     // choice: 'reflect' | 'immune' | 'skip'
     const idx = this.pendingBombDefenses.findIndex(d => d.id === defenseId && d.victimId === playerId);
-    if (idx === -1) return { error: '鍝嶅簲宸茶秴鏃舵垨澶辨晥' };
+    if (idx === -1) return { error: '响应已超时或失效' };
     const rec = this.pendingBombDefenses[idx];
     this.pendingBombDefenses.splice(idx, 1);
 
@@ -726,11 +727,11 @@ export class GameRoom {
     const attacker = this.getPlayerById(rec.attackerId);
     const victimPiece = this.getPieceById(rec.victimPieceId);
     const attackerPiece = this.getPieceById(rec.attackerPieceId);
-    if (!victim || !attacker || !victimPiece || !attackerPiece) return { error: '鐘舵€佸紓甯? };
+    if (!victim || !attacker || !victimPiece || !attackerPiece) return { error: '状态异常' };
 
     const cardId = choice === 'reflect' ? 'reflect' : 'immune';
     const cardIdx = victim.hand.findIndex(c => c.cardId === cardId);
-    if (cardIdx === -1) return { error: '鎵嬬墝涓病鏈夎鍝嶅簲鍗? };
+    if (cardIdx === -1) return { error: '手牌中没有该响应卡' };
     victim.hand.splice(cardIdx, 1);
     victim.stats.skillsUsed++;
 
@@ -741,8 +742,8 @@ export class GameRoom {
     if (choice === 'reflect') {
       // Reflect bomb back onto attacker (unless attacker is Titan!)
       if (attackerPiece.isTitan) {
-        title = `鈿?娓告垙鏆傚仠锛併€?{victim.name}銆戝彂鍔ㄣ€愬弽寮瑰崱銆戯紒`;
-        subtitle = `淇濅綇宸辨柟鎴樻満锛屼絾銆?{attacker.name}銆戠殑榛勯噾鏇胯韩鏃犵晱鑸版棤鏁屽厤鐤弽鐐革紒`;
+        title = `⚡ 游戏暂停！【${victim.name}】发动【反弹卡】！`;
+        subtitle = `保住己方战机，但【${attacker.name}】的黄金替身无畏舰无敌免疫反炸！`;
       } else {
         attackerPiece.lastPos = clonePosition(attackerPiece);
         attackerPiece.zone = 'hangar';
@@ -750,13 +751,13 @@ export class GameRoom {
         attackerPiece.outerIdx = -1;
         attackerPiece.homeIdx = -1;
         victim.stats.bombs++;
-        title = `鈿?娓告垙鏆傚仠锛併€?{victim.name}銆戝彂鍔ㄣ€愬弽寮瑰崱銆戯紒`;
-        subtitle = `杞扮偢宸插畬鍏ㄥ弽寮逛綔鐢ㄤ簬銆?{attacker.name}銆戯紝鏀诲嚮鑰呮垬鏈鸿鍙嶇偢鍥炲熀鍦帮紒`;
+        title = `⚡ 游戏暂停！【${victim.name}】发动【反弹卡】！`;
+        subtitle = `轰炸已完全反弹作用于【${attacker.name}】，攻击者战机被反炸回基地！`;
       }
       color = '#fb7185'; img = 'card_reflect';
     } else {
-      title = `馃洝锔?娓告垙鏆傚仠锛併€?{victim.name}銆戝彂鍔ㄣ€愬厤鐤崱銆戯紒`;
-      subtitle = `鎴愬姛鍏嶇柅浜嗐€?{attacker.name}銆戠殑鏈杞扮偢鏀诲嚮锛屾垬鏈哄畨鐒舵棤鎭欙紒`;
+      title = `🛡️ 游戏暂停！【${victim.name}】发动【免疫卡】！`;
+      subtitle = `成功免疫了【${attacker.name}】的本次轰炸攻击，战机安然无恙！`;
       color = '#60a5fa'; img = 'card_immune';
     }
 
@@ -803,10 +804,10 @@ export class GameRoom {
       bombs: p.stats.bombs,
       skillsUsed: p.stats.skillsUsed
     }));
-    this.addLog(`馃弳 鎭枩銆?{winner.name}銆? 鏋舵垬鏈哄叏閮ㄦ姷杈炬槦闂ㄧ粓鐐癸紝璧㈠緱鏈眬鑳滃埄锛乣, '#facc15');
+    this.addLog(`🏆 恭喜【${winner.name}】4 架战机全部抵达星门终点，赢得本局胜利！`, '#facc15');
     this.emitEvent('BROADCAST', {
-      title: `馃弳 鎭枩銆?{winner.name}銆戣耽寰楁槦闄呰秴鑳藉姏椋炶妫嬪啝鍐涳紒`,
-      subtitle: '4 鏋剁帇鐗屾垬鏈哄叏閮ㄨ繘椹绘槦闂ㄧ粓鐐癸紒',
+      title: `🏆 恭喜【${winner.name}】赢得星际超能力飞行棋冠军！`,
+      subtitle: '4 架王牌战机全部进驻星门终点！',
       color: '#facc15'
     });
     this.sync();
@@ -815,17 +816,17 @@ export class GameRoom {
   // ==================== SUPERPOWER CARD PLAY + GLOBAL 5s IMMUNE SPEED RACE ====================
   playActiveCard(playerId, cardUid, params = {}) {
     const cur = this.getCurrentPlayer();
-    if (!cur || cur.id !== playerId) return { error: '杩樻病杞埌浣犺鍔? };
+    if (!cur || cur.id !== playerId) return { error: '还没轮到你行动' };
     if (this.phase !== 'SKILL_ASK' && this.phase !== 'ROLL_WAIT' && this.phase !== 'ROLL_CHOICE') {
-      return { error: '褰撳墠闃舵鏃犳硶鎵撳嚭涓诲姩鎶€鑳藉崱' };
+      return { error: '当前阶段无法打出主动技能卡' };
     }
-    if (this.skillUsedThisTurn) return { error: '鏈洖鍚堝凡浣跨敤杩囦富鍔ㄨ秴鑳藉姏鍗? };
+    if (this.skillUsedThisTurn) return { error: '本回合已使用过主动超能力卡' };
 
     const cIdx = cur.hand.findIndex(c => c.uid === cardUid || c.cardId === cardUid);
-    if (cIdx === -1) return { error: '浣犳病鏈夎繖寮犳妧鑳藉崱' };
+    if (cIdx === -1) return { error: '你没有这张技能卡' };
     const cardObj = cur.hand[cIdx];
     const cardId = cardObj.cardId;
-    if (!this.canPlayerUseCardNow(cur, cardId)) return { error: '褰撳墠鍦轰笂涓嶆弧瓒宠鎶€鑳藉崱浣跨敤鏉′欢' };
+    if (!this.canPlayerUseCardNow(cur, cardId)) return { error: '当前场上不满足该技能卡使用条件' };
 
     // Validate parameters strictly on server before opening global 5s immune window!
     const valid = this.validateCardParams(cur, cardId, params);
@@ -837,10 +838,10 @@ export class GameRoom {
     this.skillUsedThisTurn = true;
 
     const def = CARD_DEFS[cardId];
-    this.addLog(`鈿?銆?{cur.name}銆戞墦鍑轰簡銆?{def.name}銆戯紒杩涘叆 5 绉掑叏灞€鍏嶇柅鎵嬮€熸姠绛旂獥...`, def.color);
+    this.addLog(`⚡ 【${cur.name}】打出了【${def.name}】！进入 5 秒全局免疫手速抢答窗...`, def.color);
     this.emitEvent('BROADCAST', {
-      title: `鈿?銆?{cur.name}銆戝彂鍔ㄣ€?{def.name}銆戯紒`,
-      subtitle: '鍏ㄥ眬 5 绉掑厤鐤墜閫熷搷搴旂獥寮€鍚紙浠呴檺 1 浜烘姠鍏堜娇鐢ㄥ厤鐤崱锛?,
+      title: `⚡ 【${cur.name}】发动【${def.name}】！`,
+      subtitle: '全局 5 秒免疫手速响应窗开启（仅限 1 人抢先使用免疫卡）',
       color: def.color,
       img: def.img
     });
@@ -868,9 +869,9 @@ export class GameRoom {
       case 'move': {
         const pc = player.pieces.find(x => x.id === params.pieceId);
         const steps = Number(params.steps);
-        if (!pc || pc.zone === 'hangar' || pc.zone === 'finished') return { error: '璇烽€夋嫨宸辨柟鍦轰笂 1 棰楁瀛? };
-        if (!Number.isInteger(steps) || steps < 1 || steps > 11) return { error: '姝ユ暟蹇呴』鍦?1~11 涔嬮棿' };
-        if (!this.simulatePieceMove(pc, steps, true)) return { error: '璇ユ鏁拌惤鐐瑰凡鏈夊繁鏂规瀛愶紙涓嶅彲鍙犳満锛? };
+        if (!pc || pc.zone === 'hangar' || pc.zone === 'finished') return { error: '请选择己方场上 1 颗棋子' };
+        if (!Number.isInteger(steps) || steps < 1 || steps > 11) return { error: '步数必须在 1~11 之间' };
+        if (!this.simulatePieceMove(pc, steps, true)) return { error: '该步数落点已有己方棋子（不可叠机）' };
         return { ok: true };
       }
       case 'wheel':
@@ -878,85 +879,85 @@ export class GameRoom {
       case 'swap': {
         const p1 = this.getPieceById(params.pieceId1);
         const p2 = this.getPieceById(params.pieceId2);
-        if (!p1 || !p2 || p1.id === p2.id) return { error: '璇烽€夋嫨 2 棰椾笉鍚岀殑妫嬪瓙' };
-        if (p1.zone !== 'outer' || p2.zone !== 'outer') return { error: '鏇挎崲鍗′粎闄愪富璧涢亾锛堝鍦堬級涓婄殑妫嬪瓙锛屽熀鍦颁笌缁堢偣瀹夊叏鍖虹鎹紒' };
+        if (!p1 || !p2 || p1.id === p2.id) return { error: '请选择 2 颗不同的棋子' };
+        if (p1.zone !== 'outer' || p2.zone !== 'outer') return { error: '替换卡仅限主赛道（外圈）上的棋子，基地与终点安全区禁换！' };
         return { ok: true };
       }
       case 'rewind': {
         const ids = Array.isArray(params.pieceIds) ? [...new Set(params.pieceIds)] : [];
-        if (ids.length < 1 || ids.length > 3) return { error: '璇烽€夋嫨 1~3 棰楁瀛? };
+        if (ids.length < 1 || ids.length > 3) return { error: '请选择 1~3 颗棋子' };
         for (const id of ids) {
           const pc = this.getPieceById(id);
-          if (!pc || pc.zone === 'finished' || !pc.lastPos) return { error: '鎵€閫夋瀛愬凡鍒扮粓鐐规垨灏氭棤涓婃浣嶇疆璁板綍' };
+          if (!pc || pc.zone === 'finished' || !pc.lastPos) return { error: '所选棋子已到终点或尚无上次位置记录' };
         }
         return { ok: true };
       }
       case 'titan': {
         const pc = player.pieces.find(x => x.id === params.pieceId);
-        if (!pc || pc.zone === 'finished' || pc.isTitan) return { error: '璇烽€夋嫨宸辨柟 1 棰楅潪鏇胯韩涓旀湭鍒拌揪缁堢偣鐨勬瀛? };
+        if (!pc || pc.zone === 'finished' || pc.isTitan) return { error: '请选择己方 1 颗非替身且未到达终点的棋子' };
         return { ok: true };
       }
       case 'ally': {
-        if (this.players.length < 3) return { error: '2浜哄眬涓嶅彲缁撶洘' };
+        if (this.players.length < 3) return { error: '2人局不可结盟' };
         const target = this.getPlayerBySeat(params.targetSeat);
-        if (!target || target.seat === player.seat) return { error: '璇烽€夋嫨 1 鍚嶅鎵嬬粨鐩? };
-        if (this.isAllied(player.seat, target.seat)) return { error: '浣犱滑宸茬粡缁撶洘浜? };
+        if (!target || target.seat === player.seat) return { error: '请选择 1 名对手结盟' };
+        if (this.isAllied(player.seat, target.seat)) return { error: '你们已经结盟了' };
         return { ok: true };
       }
       case 'launch': {
         const pc = player.pieces.find(x => x.id === params.pieceId);
-        if (!pc || pc.zone !== 'hangar' || pc.evenLaunch) return { error: '璇烽€夋嫨鍋滄満鍧唴 1 棰楁湭缁戝畾鐨勫繁鏂规瀛? };
+        if (!pc || pc.zone !== 'hangar' || pc.evenLaunch) return { error: '请选择停机坪内 1 颗未绑定的己方棋子' };
         return { ok: true };
       }
       case 'immune': {
         // Active dispel: either targetPieceId (Titan) or targetAllianceId
         if (params.dispelType === 'titan') {
           const pc = this.getPieceById(params.targetPieceId);
-          if (!pc || !pc.isTitan) return { error: '璇烽€夋嫨鍦轰笂 1 棰楀浜庢浛韬姸鎬佺殑鎴樻満' };
+          if (!pc || !pc.isTitan) return { error: '请选择场上 1 颗处于替身状态的战机' };
           return { ok: true };
         }
         if (params.dispelType === 'ally') {
           const al = this.alliances.find(x => x.id === params.targetAllianceId);
-          if (!al) return { error: '璇烽€夋嫨 1 缁勬鍦ㄧ敓鏁堢殑缁撶洘鐘舵€? };
+          if (!al) return { error: '请选择 1 组正在生效的结盟状态' };
           return { ok: true };
         }
-        return { error: '璇烽€夋嫨瑕侀┍鏁ｇ殑鏇胯韩鎴栫粨鐩熺洰鏍? };
+        return { error: '请选择要驱散的替身或结盟目标' };
       }
       default:
-        return { error: '璇ュ崱涓嶅彲涓诲姩鎵撳嚭' };
+        return { error: '该卡不可主动打出' };
     }
   }
 
   // Global 5s Speed-Race Immune Click (first click per layer wins, supports Immune-counters-Immune chain!)
   claimGlobalImmune(playerId) {
-    if (this.phase !== 'IMMUNE_WINDOW' || !this.pendingCardPlay) return { error: '褰撳墠涓嶅湪鍏嶇柅鍝嶅簲绐? };
+    if (this.phase !== 'IMMUNE_WINDOW' || !this.pendingCardPlay) return { error: '当前不在免疫响应窗' };
     const p = this.getPlayerById(playerId);
-    if (!p) return { error: '鐜╁涓嶅瓨鍦? };
+    if (!p) return { error: '玩家不存在' };
 
     // Prevent the caster of the top-most stack item from immuning their own card directly
     const stack = this.pendingCardPlay.immuneStack;
     const topCasterId = stack.length === 0 ? this.pendingCardPlay.playerId : stack[stack.length - 1].playerId;
-    if (p.id === topCasterId) return { error: '涓嶈兘瀵硅嚜宸卞垰鎵撳嚭鐨勫崱浣跨敤鍏嶇柅' };
+    if (p.id === topCasterId) return { error: '不能对自己刚打出的卡使用免疫' };
 
     const cIdx = p.hand.findIndex(c => c.cardId === 'immune');
-    if (cIdx === -1) return { error: '浣犳墜鐗屼腑娌℃湁鍏嶇柅鍗? };
+    if (cIdx === -1) return { error: '你手牌中没有免疫卡' };
 
     // First-click atomic claim!
     p.hand.splice(cIdx, 1);
     p.stats.skillsUsed++;
     stack.push({ playerId: p.id, playerName: p.name, seat: p.seat });
 
-    // Open fresh 5s window for next layer of "鍏嶇柅鎶垫秷鍏嶇柅"濂楀▋!
+    // Open fresh 5s window for next layer of "免疫抵消免疫"套娃!
     this.pendingCardPlay.expiresAt = Date.now() + IMMUNE_WINDOW_MS;
     this.phaseDeadline = this.pendingCardPlay.expiresAt;
 
     const negated = stack.length % 2 === 1;
     const title = stack.length === 1
-      ? `馃洝锔?銆?{p.name}銆戞姠鍏堝彂鍔ㄣ€愬厤鐤崱銆戯紒`
-      : `馃攣 濂楀▋鍙嶅埗锛併€?{p.name}銆戝彂鍔ㄧ ${stack.length} 寮犮€愬厤鐤崱銆戯紒`;
+      ? `🛡️ 【${p.name}】抢先发动【免疫卡】！`
+      : `🔁 套娃反制！【${p.name}】发动第 ${stack.length} 张【免疫卡】！`;
     const subtitle = negated
-      ? `銆?{this.pendingCardPlay.cardName}銆戝綋鍓嶈鎶垫秷锛佸叾浠栫帺瀹舵湁 5 绉掑彲鍐嶅嚭鍏嶇柅鍗″濞僠
-      : `鎶垫秷浜嗕笂涓€寮犲厤鐤崱锛併€?{this.pendingCardPlay.cardName}銆戞仮澶嶇敓鏁堬紒锛?绉掑濞冪獥锛塦;
+      ? `【${this.pendingCardPlay.cardName}】当前被抵消！其他玩家有 5 秒可再出免疫卡套娃`
+      : `抵消了上一张免疫卡！【${this.pendingCardPlay.cardName}】恢复生效！（5秒套娃窗）`;
 
     this.addLog(`${title} ${subtitle}`, '#60a5fa');
     this.emitEvent('BROADCAST', { title, subtitle, color: '#60a5fa', img: 'card_immune' });
@@ -971,19 +972,19 @@ export class GameRoom {
 
     const stackLen = play.immuneStack.length;
     if (stackLen === 0) {
-      this.addLog(`馃摙 鏈疆娌℃湁浜轰娇鐢ㄥ厤鐤崱锛屻€?{play.cardName}銆戠珛鍗崇敓鏁堬紒`, '#94a3b8');
+      this.addLog(`📢 本轮没有人使用免疫卡，【${play.cardName}】立即生效！`, '#94a3b8');
       this.emitEvent('BROADCAST', {
-        title: `馃摙 鏈疆娌℃湁浜轰娇鐢ㄥ厤鐤崱`,
-        subtitle: `銆?{play.playerName}銆戠殑銆?{play.cardName}銆戠珛鍗崇敓鏁堬紒`,
+        title: `📢 本轮没有人使用免疫卡`,
+        subtitle: `【${play.playerName}】的【${play.cardName}】立即生效！`,
         color: CARD_DEFS[play.cardId].color,
         img: CARD_DEFS[play.cardId].img
       });
     } else if (stackLen % 2 === 1) {
       // Odd number of Immunes -> Card is NEGATED!
-      this.addLog(`鉂?銆?{play.playerName}銆戞墦鍑虹殑銆?{play.cardName}銆戝凡琚€愬厤鐤崱銆戝交搴曞け鏁堬紒`, '#60a5fa');
+      this.addLog(`❌ 【${play.playerName}】打出的【${play.cardName}】已被【免疫卡】彻底失效！`, '#60a5fa');
       this.emitEvent('BROADCAST', {
-        title: `馃洝锔?銆?{play.cardName}銆戝凡褰诲簳澶辨晥锛乣,
-        subtitle: `鍏嶇柅鎶垫秷缁撶畻瀹屾瘯锛屻€?{play.playerName}銆戣繘鍏ユ幏楠伴樁娈礰,
+        title: `🛡️ 【${play.cardName}】已彻底失效！`,
+        subtitle: `免疫抵消结算完毕，【${play.playerName}】进入掷骰阶段`,
         color: '#60a5fa',
         img: 'card_immune'
       });
@@ -1007,10 +1008,10 @@ export class GameRoom {
 
     if (cardId === 'wheel') {
       actor.wheelCharges += 2;
-      this.addLog(`馃帯 銆?{actor.name}銆戞縺娲汇€愯浆鐩樺崱銆戯紝鑾峰緱 2 娆￠噺瀛愯浆鐩樻満浼氾紙鍒嗕袱鍥炲悎闅忔椂浣跨敤锛夛紒`, '#f59e0b');
+      this.addLog(`🎡 【${actor.name}】激活【转盘卡】，获得 2 次量子转盘机会（分两回合随时使用）！`, '#f59e0b');
       this.emitEvent('BROADCAST', {
-        title: `馃帯 銆?{actor.name}銆戞縺娲汇€愯浆鐩樺崱銆懨?娆★紒`,
-        subtitle: '鐜板湪鍗冲彲閫夋嫨浣跨敤杞洏锛屾垨鐣欏緟鍚庣画鍥炲悎浣跨敤锛?,
+        title: `🎡 【${actor.name}】激活【转盘卡】×2次！`,
+        subtitle: '现在即可选择使用转盘，或留待后续回合使用！',
         color: '#f59e0b',
         img: 'card_wheel'
       });
@@ -1031,10 +1032,10 @@ export class GameRoom {
         p2.progress = ((pos1.outerIdx - FIRST_OUTER_IDX[p2.seat] + 52) % 52) + 1;
         const n1 = this.getPlayerById(p1.ownerId)?.name || p1.seat;
         const n2 = this.getPlayerById(p2.ownerId)?.name || p2.seat;
-        this.addLog(`馃寑 銆?{actor.name}銆戝彂鍔ㄣ€愭浛鎹㈠崱銆戯紝鐬棿浜掓崲浜嗐€?{n1}銆戜笌銆?{n2}銆戠殑鎴樻満浣嶇疆锛乣, '#c084fc');
+        this.addLog(`🌀 【${actor.name}】发动【替换卡】，瞬间互换了【${n1}】与【${n2}】的战机位置！`, '#c084fc');
         this.emitEvent('BROADCAST', {
-          title: `馃寑 绌洪棿鎶樿穬锛併€?{actor.name}銆戜簰鎹簡涓ゆ灦鎴樻満锛乣,
-          subtitle: `銆?{n1}銆戜笌銆?{n2}銆戠殑澶栧湀鎴樻満宸插畬鎴愪綅缃氦鎹紒`,
+          title: `🌀 空间折跃！【${actor.name}】互换了两架战机！`,
+          subtitle: `【${n1}】与【${n2}】的外圈战机已完成位置交换！`,
           color: '#c084fc',
           img: 'card_swap'
         });
@@ -1053,13 +1054,13 @@ export class GameRoom {
           Object.assign(pc, pc.lastPos);
           pc.lastPos = prev;
           const ownName = this.getPlayerById(pc.ownerId)?.name || pc.seat;
-          names.push(wasHangar ? `${ownName}(澶嶆椿)` : ownName);
+          names.push(wasHangar ? `${ownName}(复活)` : ownName);
         }
       }
-      this.addLog(`鈴?銆?{actor.name}銆戝彂鍔ㄣ€愭椂鍏夊€掓祦鍗°€戯紝${names.join('銆?)} 鍥炲埌涓婃浣嶇疆锛乣, '#2dd4bf');
+      this.addLog(`⏳ 【${actor.name}】发动【时光倒流卡】，${names.join('、')} 回到上次位置！`, '#2dd4bf');
       this.emitEvent('BROADCAST', {
-        title: `鈴?鏃跺厜鍊掓祦锛併€?{actor.name}銆戝洖婧簡 ${names.length} 棰楁垬鏈猴紒`,
-        subtitle: `鍙楀奖鍝嶆垬鏈猴細${names.join('銆?)}锛堝拰骞冲叡瀛樹笉瑙﹀彂杞扮偢锛塦,
+        title: `⏳ 时光倒流！【${actor.name}】回溯了 ${names.length} 颗战机！`,
+        subtitle: `受影响战机：${names.join('、')}（和平共存不触发轰炸）`,
         color: '#2dd4bf',
         img: 'card_rewind'
       });
@@ -1071,10 +1072,10 @@ export class GameRoom {
       const pc = actor.pieces.find(x => x.id === params.pieceId);
       if (pc) {
         pc.isTitan = true;
-        this.addLog(`馃憫 銆?{actor.name}銆戝彂鍔ㄣ€愭浛韬崱銆戯紝${pc.slot + 1}鍙锋垬鏈烘案涔呭寲韬棤鏁岄粍閲戞棤鐣忚埌锛?鏍煎綋2鏍艰蛋锛夛紒`, '#facc15');
+        this.addLog(`👑 【${actor.name}】发动【替身卡】，${pc.slot + 1}号战机永久化身无敌黄金无畏舰（1格当2格走）！`, '#facc15');
         this.emitEvent('BROADCAST', {
-          title: `馃憫 榛勯噾鏃犵晱鑸伴檷涓达紒銆?{actor.name}銆戝彂鍔ㄣ€愭浛韬崱銆戯紒`,
-          subtitle: '璇ユ垬鏈烘案涔呮棤鏁屽厤鐤桨鐐革紝缁堢偣 6 鏍煎墠姝ユ暟鍏ㄩ儴缈诲€嶏紒',
+          title: `👑 黄金无畏舰降临！【${actor.name}】发动【替身卡】！`,
+          subtitle: '该战机永久无敌免疫轰炸，终点 6 格前步数全部翻倍！',
           color: '#facc15',
           img: 'card_titan'
         });
@@ -1094,10 +1095,10 @@ export class GameRoom {
           nameB: target.name,
           expiresAt: Date.now() + ALLIANCE_DURATION_MS
         });
-        this.addLog(`馃 銆?{actor.name}銆戜笌銆?{target.name}銆戠粨鐩熺敓鏁堬紒15 鍒嗛挓鍐呭弻鏂逛簰涓嶈桨鐐革紒`, '#34d399');
+        this.addLog(`🤝 【${actor.name}】与【${target.name}】结盟生效！15 分钟内双方互不轰炸！`, '#34d399');
         this.emitEvent('BROADCAST', {
-          title: `馃 缁撶洘鎴愮珛锛併€?{actor.name}銆懨椼€?{target.name}銆慲,
-          subtitle: '鐢熸晥 15 鍒嗛挓锛佹湡闂村弻鏂规墍鏈夋垬鏈虹浉閬囦簰涓嶈桨鐐革紝鍒版湡鍏紑澶辨晥锛?,
+          title: `🤝 结盟成立！【${actor.name}】×【${target.name}】`,
+          subtitle: '生效 15 分钟！期间双方所有战机相遇互不轰炸，到期公开失效！',
           color: '#34d399',
           img: 'card_ally'
         });
@@ -1110,10 +1111,10 @@ export class GameRoom {
       const pc = actor.pieces.find(x => x.id === params.pieceId);
       if (pc) {
         pc.evenLaunch = true;
-        this.addLog(`馃殌 銆?{actor.name}銆戝彂鍔ㄣ€愬嚭琛屽崱銆戯紝${pc.slot + 1}鍙锋垬鏈烘案涔呰幏寰楀伓鏁拌捣椋炶兘鍔涳紒`, '#22d3ee');
+        this.addLog(`🚀 【${actor.name}】发动【出行卡】，${pc.slot + 1}号战机永久获得偶数起飞能力！`, '#22d3ee');
         this.emitEvent('BROADCAST', {
-          title: `馃殌 鍋舵暟鍑鸿缁戝畾锛併€?{actor.name}銆戝彂鍔ㄣ€愬嚭琛屽崱銆慲,
-          subtitle: `${pc.slot + 1} 鍙锋垬鏈烘鍚庢幏鍑?2/4/6 鍧囧彲璧烽锛堣鐐稿洖鍩哄湴浠嶄繚鐣欙級锛乣,
+          title: `🚀 偶数出行绑定！【${actor.name}】发动【出行卡】`,
+          subtitle: `${pc.slot + 1} 号战机此后掷出 2/4/6 均可起飞（被炸回基地仍保留）！`,
           color: '#22d3ee',
           img: 'card_launch'
         });
@@ -1129,10 +1130,10 @@ export class GameRoom {
         if (pc && pc.isTitan) {
           pc.isTitan = false;
           const own = this.getPlayerById(pc.ownerId)?.name || pc.seat;
-          this.addLog(`馃洝锔?銆?{actor.name}銆戜富鍔ㄤ娇鐢ㄣ€愬厤鐤崱銆戯紝鎷嗘帀浜嗐€?{own}銆戞垬鏈虹殑銆愭浛韬€戞棤鏁岀姸鎬侊紒`, '#60a5fa');
+          this.addLog(`🛡️ 【${actor.name}】主动使用【免疫卡】，拆掉了【${own}】战机的【替身】无敌状态！`, '#60a5fa');
           this.emitEvent('BROADCAST', {
-            title: `馃洝锔?涓诲姩椹辨暎锛併€?{actor.name}銆戞媶闄や簡銆?{own}銆戠殑鏇胯韩锛乣,
-            subtitle: '璇ラ粍閲戞棤鐣忚埌宸插彉鍥炴櫘閫氭垬鏈猴紝澶卞幓鏃犳晫涓庡弻鍊嶉€燂紒',
+            title: `🛡️ 主动驱散！【${actor.name}】拆除了【${own}】的替身！`,
+            subtitle: '该黄金无畏舰已变回普通战机，失去无敌与双倍速！',
             color: '#60a5fa',
             img: 'card_immune'
           });
@@ -1141,10 +1142,10 @@ export class GameRoom {
         const idx = this.alliances.findIndex(a => a.id === params.targetAllianceId);
         if (idx !== -1) {
           const al = this.alliances.splice(idx, 1)[0];
-          this.addLog(`馃洝锔?銆?{actor.name}銆戜富鍔ㄤ娇鐢ㄣ€愬厤鐤崱銆戯紝寮鸿鎷嗘暎浜嗐€?{al.nameA}銆戜笌銆?{al.nameB}銆戠殑缁撶洘锛乣, '#60a5fa');
+          this.addLog(`🛡️ 【${actor.name}】主动使用【免疫卡】，强行拆散了【${al.nameA}】与【${al.nameB}】的结盟！`, '#60a5fa');
           this.emitEvent('BROADCAST', {
-            title: `馃洝锔?缁撶洘琚媶鏁ｏ紒銆?{actor.name}銆戜富鍔ㄩ┍鏁ｇ粨鐩燂紒`,
-            subtitle: `銆?{al.nameA}銆戜笌銆?{al.nameB}銆戠粨鐩熺珛鍗冲け鏁堬紒`,
+            title: `🛡️ 结盟被拆散！【${actor.name}】主动驱散结盟！`,
+            subtitle: `【${al.nameA}】与【${al.nameB}】结盟立即失效！`,
             color: '#60a5fa',
             img: 'card_immune'
           });
@@ -1159,14 +1160,14 @@ export class GameRoom {
     const p = this.getPlayerById(playerId);
     if (!p || !text || !text.trim()) return;
     const clean = text.trim().slice(0, 80);
-    this.addLog(`馃挰 銆?{p.name}銆戣锛氣€?{clean}鈥漙, '#e2e8f0');
+    this.addLog(`💬 【${p.name}】说：“${clean}”`, '#e2e8f0');
     this.sync();
   }
 
   sendEmote(playerId, emote) {
     const p = this.getPlayerById(playerId);
     if (!p || !emote) return;
-    this.addLog(`馃槑 銆?{p.name}銆戝彂閫佽〃鎯咃細${emote}`, FACTION_META[p.seat].hi);
+    this.addLog(`😎 【${p.name}】发送表情：${emote}`, FACTION_META[p.seat].hi);
     this.emitEvent('EMOTE', { seat: p.seat, playerName: p.name, emote });
     this.sync();
   }
@@ -1181,10 +1182,10 @@ export class GameRoom {
       const al = this.alliances[i];
       if (now >= al.expiresAt) {
         this.alliances.splice(i, 1);
-        this.addLog(`鈴?銆?{al.nameA}銆戝拰銆?{al.nameB}銆戠粨鐩熸弧 15 鍒嗛挓锛岀粨鐩熷け鏁堬紒`, '#fbbf24');
+        this.addLog(`⏰ 【${al.nameA}】和【${al.nameB}】结盟满 15 分钟，结盟失效！`, '#fbbf24');
         this.emitEvent('BROADCAST', {
-          title: `鈴?缁撶洘澶辨晥閫氱煡`,
-          subtitle: `銆?{al.nameA}銆戝拰銆?{al.nameB}銆戠殑 15 鍒嗛挓缁撶洘宸插埌鏈熷け鏁堬紒`,
+          title: `⏰ 结盟失效通知`,
+          subtitle: `【${al.nameA}】和【${al.nameB}】的 15 分钟结盟已到期失效！`,
           color: '#fbbf24',
           img: 'card_ally'
         });
@@ -1207,7 +1208,7 @@ export class GameRoom {
     // 4. Phase Deadlines (10s SKILL_ASK, 5s IMMUNE_WINDOW, 15s WHEEL_CHOOSE)
     if (this.phase === 'SKILL_ASK' && this.phaseDeadline && now >= this.phaseDeadline) {
       const cur = this.getCurrentPlayer();
-      if (cur) this.addLog(`鈴?銆?{cur.name}銆?0 绉掓湭閫夋妧鑳藉崱锛岃嚜鍔ㄦ斁寮冭繘鍏ユ幏楠癭, '#94a3b8');
+      if (cur) this.addLog(`⏱ 【${cur.name}】10 秒未选技能卡，自动放弃进入掷骰`, '#94a3b8');
       this.enterRollPhase();
       return;
     }
@@ -1309,4 +1310,3 @@ export class GameRoom {
     if (this.onBroadcast) this.onBroadcast(this);
   }
 }
-

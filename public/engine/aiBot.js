@@ -1,5 +1,5 @@
-﻿// Smart AI Bot Decision Engine for Superpower Aeroplane Chess
-import { QUICK_EMOTES } from '../shared/constants.mjs';
+// Smart AI Bot Decision Engine for Superpower Aeroplane Chess
+import { QUICK_EMOTES } from '../shared/constants.js';
 
 export function stepAIBots(room) {
   if (room.phase === 'LOBBY' || room.phase === 'FINISHED' || room.phase === 'PAUSED_VFX') return;
@@ -163,4 +163,3 @@ function chooseAICardPlay(room, ai) {
 
   return null;
 }
-

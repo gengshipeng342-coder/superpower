@@ -15,7 +15,22 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div id="app" class="app-bg"></div>
+  <div id="app" class="app-bg">
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#7dd3fc;font-weight:900;">
+      <div style="font-size:20px;">🚀 超能力飞行棋 · 正在启动星际指挥台...</div>
+      <div id="bootErr" style="font-size:12px;color:#fda4af;max-width:90vw;text-align:center;"></div>
+    </div>
+  </div>
+  <script>
+    window.addEventListener('error', function(e) {
+      var el = document.getElementById('bootErr');
+      if (el) el.textContent = '加载异常: ' + (e.message || e.filename || '未知错误');
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      var el = document.getElementById('bootErr');
+      if (el) el.textContent = '模块异常: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason));
+    });
+  </script>
 
   <!-- HUGE CINEMATIC GLOBAL BROADCAST BANNER -->
   <div id="bigBroadcast" class="hidden"></div>

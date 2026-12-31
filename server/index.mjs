@@ -62,11 +62,9 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  let filePath;
-  if (urlPath.startsWith('/shared/')) {
+  let filePath = path.join(PUBLIC_DIR, urlPath === '/' ? 'index.html' : urlPath);
+  if (!fs.existsSync(filePath) && urlPath.startsWith('/shared/')) {
     filePath = path.join(SHARED_DIR, urlPath.slice('/shared/'.length));
-  } else {
-    filePath = path.join(PUBLIC_DIR, urlPath === '/' ? 'index.html' : urlPath);
   }
 
   // Prevent path traversal

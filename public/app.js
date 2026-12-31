@@ -2,10 +2,10 @@
 // Supports BOTH 100% Offline Solo vs Smart AI AND Online 2~4P WebSocket Multiplayer!
 import {
   FACTION_META, CARD_DEFS, CARD_LIST, COMMANDERS, WHEEL_SECTORS, QUICK_EMOTES
-} from './shared/constants.mjs';
+} from './shared/constants.js';
 import { BoardRenderer } from './boardRenderer.js';
-import { GameRoom } from './engine/gameEngine.mjs';
-import { stepAIBots } from './engine/aiBot.mjs';
+import { GameRoom } from './engine/gameEngine.js';
+import { stepAIBots } from './engine/aiBot.js';
 
 const boardRenderer = new BoardRenderer();
 
@@ -109,8 +109,9 @@ function connectWS() {
   ui.ws = ws;
 
   ws.onopen = () => {
+    const changed = !ui.connected;
     ui.connected = true;
-    render();
+    if (changed && ui.mode !== 'offline') render();
   };
 
   ws.onmessage = (ev) => {
@@ -130,10 +131,13 @@ function connectWS() {
   };
 
   ws.onclose = () => {
+    const wasConnected = ui.connected;
     ui.connected = false;
-    render();
+    if (wasConnected && ui.mode !== 'offline') render();
     clearTimeout(reconnectTimer);
-    reconnectTimer = setTimeout(connectWS, 3000);
+    if (ui.mode !== 'offline') {
+      reconnectTimer = setTimeout(connectWS, 5000);
+    }
   };
 }
 

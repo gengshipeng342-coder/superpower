@@ -1,7 +1,7 @@
 // Fixed Top-Down Luxury Sci-Fi Warship 15x15 Aeroplane Chess Renderer + Hit Testing
 import {
   FACTION_META, OUTER_PATH, OUTER_COLOR_CYCLE, HOME_LANES, PREV_FACTION
-} from './shared/constants.mjs';
+} from './shared/constants.js';
 
 const SIZE = 780;
 const CELL = 46; // 15 * 46 = 690
