@@ -72,8 +72,8 @@ const VISUAL_OUTER = [
   /* 51 */ { c: 5,  r: 0,  shape: 'rect'   }
 ];
 
-// Home lane tile centers on 13x13 grid (5 tiles per lane; homeIdx=2 sits squarely on the shortcut line!)
-const HOME_STEPS = [1.0, 2.0, 3.0, 3.92, 4.80]; // distance from outer edge (0..12) toward center (6)
+// Home lane tile centers on 13x13 grid (5 tiles per lane; homeIdx=2 sits squarely on shortcut line; homeIdx=4 clears center box!)
+const HOME_STEPS = [1.0, 2.0, 3.0, 3.82, 4.60]; // distance from outer edge (0..12) toward center (6)
 function getHomeCellCenter(seat, homeIdx) {
   const s = HOME_STEPS[Math.min(4, Math.max(0, homeIdx))];
   if (seat === 'blue')   return { x: PAD + 6.5 * CELL,       y: PAD + (s + 0.5) * CELL };
@@ -168,6 +168,7 @@ export class BoardRenderer {
     this.gameState = null;
     this.myPlayerId = null;
     this.targetMode = null;
+    this.moveCardSelectedPieceId = null;
     this.animPositions = new Map();
     this.animQueues = new Map(); // pieceId -> [{ x, y, rot, holdUntil }]
     this.lastTrailSeq = 0;
@@ -191,10 +192,11 @@ export class BoardRenderer {
     this.canvas = null;
   }
 
-  update(gameState, myPlayerId, targetMode) {
+  update(gameState, myPlayerId, targetMode, moveCardSelectedPieceId = null) {
     this.gameState = gameState;
     this.myPlayerId = myPlayerId;
     this.targetMode = targetMode;
+    this.moveCardSelectedPieceId = moveCardSelectedPieceId;
 
     // Queue visible multi-hop waypoints (walk -> land on same-color -> jump +4 / fly shortcut!)
     const tr = gameState?.lastMoveTrail;
@@ -394,10 +396,16 @@ export class BoardRenderer {
           selectable = true; hlColor = '#60a5fa';
           label = isChosen ? '已选驱散' : '可驱散';
         }
-      } else if (st.phase === 'MOVE_CARD_STEP' && st.moveCardPieceId === pc.id) {
+      } else if (st.phase === 'MOVE_CARD_STEP' && st.currentPlayerId === this.myPlayerId && pc.ownerId === this.myPlayerId && pc.zone !== 'hangar' && pc.zone !== 'finished') {
+        const activePid = this.moveCardSelectedPieceId || st.moveCardPieceId;
         selectable = true;
-        hlColor = '#fde047';
-        label = `移动中·剩${st.moveCardRemaining}步`;
+        if (pc.id === activePid) {
+          hlColor = '#fde047';
+          label = `已选·剩${st.moveCardRemaining}步`;
+        } else {
+          hlColor = '#38bdf8';
+          label = '点我切换';
+        }
       } else if (legalSet.has(pc.id)) {
         selectable = true;
         hlColor = '#38bdf8';
@@ -677,12 +685,12 @@ export class BoardRenderer {
     for (let i = 0; i < 5; i++) {
       const c = getHomeCellCenter(laneKey, i);
       ctx.fillStyle = 'rgba(248,250,252,0.95)';
-      ctx.beginPath(); ctx.arc(c.x, c.y, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(c.x, c.y, 14.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = portalGlow ? '#312e81' : f.deep;
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      this._drawSmallArrow(ctx, c.x, c.y, HOME_ROT[laneKey], 6, portalGlow ? '#4f46e5' : f.main + '66');
+      this._drawSmallArrow(ctx, c.x, c.y, HOME_ROT[laneKey], 5.6, portalGlow ? '#4f46e5' : f.main + '66');
 
       if (locked) {
         ctx.fillStyle = 'rgba(127,29,29,0.88)';
@@ -804,7 +812,7 @@ export class BoardRenderer {
 
   // ==================== 6. CLASSIC 4-ARROWHEAD CENTER FINISH CORE ====================
   _drawCenterFinishCore(ctx, t) {
-    const ew = 2.35 * CELL; // ~132px crisp iconic center diamond/square!
+    const ew = 2.08 * CELL; // ~116.5px crisp center finish core — leaves clean gap before 5th home circle!
     const ex = MID - ew / 2, ey = MID - ew / 2;
     ctx.save();
 
@@ -816,10 +824,10 @@ export class BoardRenderer {
     ctx.stroke();
 
     const quads = [
-      { pts: [[ex + 3, ey + 3], [ex + ew - 3, ey + 3], [MID, MID]],           seat: 'blue',   ax: MID,          ay: ey + 21,      ang: 180 },
-      { pts: [[ex + ew - 3, ey + 3], [ex + ew - 3, ey + ew - 3], [MID, MID]], seat: 'red',    ax: ex + ew - 21, ay: MID,          ang: 270 },
-      { pts: [[ex + ew - 3, ey + ew - 3], [ex + 3, ey + ew - 3], [MID, MID]], seat: 'yellow', ax: MID,          ay: ey + ew - 21, ang: 0   },
-      { pts: [[ex + 3, ey + ew - 3], [ex + 3, ey + 3], [MID, MID]],           seat: 'green',  ax: ex + 21,      ay: MID,          ang: 90  }
+      { pts: [[ex + 3, ey + 3], [ex + ew - 3, ey + 3], [MID, MID]],           seat: 'blue',   ax: MID,          ay: ey + 18,      ang: 180 },
+      { pts: [[ex + ew - 3, ey + 3], [ex + ew - 3, ey + ew - 3], [MID, MID]], seat: 'red',    ax: ex + ew - 18, ay: MID,          ang: 270 },
+      { pts: [[ex + ew - 3, ey + ew - 3], [ex + 3, ey + ew - 3], [MID, MID]], seat: 'yellow', ax: MID,          ay: ey + ew - 18, ang: 0   },
+      { pts: [[ex + 3, ey + ew - 3], [ex + 3, ey + 3], [MID, MID]],           seat: 'green',  ax: ex + 18,      ay: MID,          ang: 90  }
     ];
     for (const q of quads) {
       const f = FACTION_META[q.seat];
@@ -902,22 +910,18 @@ export class BoardRenderer {
     ctx.restore();
 
     const gL = ctx.createLinearGradient(-16, -14, 0, 14), gR = ctx.createLinearGradient(0, -14, 16, 14);
-    if (isTitan) {
-      gL.addColorStop(0, '#fef9c3'); gL.addColorStop(0.45, '#f59e0b'); gL.addColorStop(1, '#92400e');
-      gR.addColorStop(0, '#fde047'); gR.addColorStop(0.5, '#b45309'); gR.addColorStop(1, '#451a03');
-    } else {
-      gL.addColorStop(0, f.hi); gL.addColorStop(0.42, f.main); gL.addColorStop(1, f.mid);
-      gR.addColorStop(0, f.main); gR.addColorStop(0.5, f.mid); gR.addColorStop(1, f.deep);
-    }
+    // Keep EVERY faction's own unmistakable color even when evolved into a Titan dreadnought!
+    gL.addColorStop(0, f.hi); gL.addColorStop(0.42, f.main); gL.addColorStop(1, f.mid);
+    gR.addColorStop(0, f.main); gR.addColorStop(0.5, f.mid); gR.addColorStop(1, f.deep);
 
     ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-3.5, -10); ctx.lineTo(-6, -5); ctx.lineTo(-18, 4.5); ctx.lineTo(-17.5, 9.5); ctx.lineTo(-7, 6.5); ctx.lineTo(-5.5, 11); ctx.lineTo(-10, 14.5); ctx.lineTo(-9.5, 16.5); ctx.lineTo(-3.5, 14); ctx.lineTo(0, 15); ctx.closePath();
-    ctx.fillStyle = gL; ctx.fill(); ctx.strokeStyle = isTitan ? '#fef08a' : '#ffffff'; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.fillStyle = gL; ctx.fill(); ctx.strokeStyle = isTitan ? '#fde047' : '#ffffff'; ctx.lineWidth = isTitan ? 1.5 : 0.9; ctx.stroke();
 
     ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(3.5, -10); ctx.lineTo(6, -5); ctx.lineTo(18, 4.5); ctx.lineTo(17.5, 9.5); ctx.lineTo(7, 6.5); ctx.lineTo(5.5, 11); ctx.lineTo(10, 14.5); ctx.lineTo(9.5, 16.5); ctx.lineTo(3.5, 14); ctx.lineTo(0, 15); ctx.closePath();
-    ctx.fillStyle = gR; ctx.fill(); ctx.strokeStyle = 'rgba(2,6,23,0.85)'; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.fillStyle = gR; ctx.fill(); ctx.strokeStyle = isTitan ? '#facc15' : 'rgba(2,6,23,0.85)'; ctx.lineWidth = isTitan ? 1.5 : 0.9; ctx.stroke();
 
     ctx.fillStyle = '#0f172a'; ctx.fillRect(-5.8, -4.5, 2.2, 8.5); ctx.fillRect(3.6, -4.5, 2.2, 8.5);
-    ctx.strokeStyle = isTitan ? '#fef9c3' : 'rgba(255,255,255,0.82)'; ctx.lineWidth = 1.3;
+    ctx.strokeStyle = isTitan ? '#fde047' : 'rgba(255,255,255,0.82)'; ctx.lineWidth = isTitan ? 1.9 : 1.3;
     ctx.beginPath(); ctx.moveTo(-14.5, 4.5); ctx.lineTo(-7.5, -0.5); ctx.moveTo(14.5, 4.5); ctx.lineTo(7.5, -0.5); ctx.stroke();
 
     ctx.fillStyle = '#1e293b'; ctx.strokeStyle = isTitan ? '#fde047' : f.hi; ctx.lineWidth = 0.7;
@@ -940,10 +944,12 @@ export class BoardRenderer {
       ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = (i * 60) * Math.PI / 180; if (i === 0) ctx.moveTo(Math.cos(a) * 29, Math.sin(a) * 29); else ctx.lineTo(Math.cos(a) * 29, Math.sin(a) * 29); }
       ctx.closePath(); ctx.stroke(); ctx.restore();
-      ctx.fillStyle = 'rgba(113,63,18,0.95)'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.2;
-      rrect(ctx, -32, -44, 64, 16, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fef08a'; ctx.font = '900 9.5px "PingFang SC", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('⚡ 替身无敌', 0, -33);
+      // Faction-colored Titan badge with golden invincible trim so every color's Titan is unmistakable!
+      const shortColor = { red: '红', blue: '蓝', green: '绿', yellow: '黄' }[seat] || '';
+      ctx.fillStyle = f.mid; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.5;
+      rrect(ctx, -31, -44, 62, 16, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 9.5px "PingFang SC", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`👑 ${shortColor}·替身`, 0, -33);
     }
 
     if (hasEven && !mini) {

@@ -125,7 +125,7 @@ attachWebSocketServer(server, (ws) => {
     // Allow client reconnect with stable playerId if provided during CREATE/JOIN
     if (msg.type === 'CREATE_ROOM') {
       const code = genRoomCode();
-      const room = new GameRoom(code, broadcastRoom);
+      const room = new GameRoom(code, broadcastRoom, null, { pacing: true });
       rooms.set(code, room);
       meta.roomCode = code;
       room.addPlayer({ id: meta.playerId, name: msg.name || '海火子', avatar: msg.avatar || 'cmd_red' });
@@ -211,7 +211,7 @@ attachWebSocketServer(server, (ws) => {
         if (res?.error) sendError(ws, res.error);
         break;
       case 'MOVE_CARD_STEP':
-        res = room.executeMoveCardSegment(meta.playerId, msg.steps);
+        res = room.executeMoveCardSegment(meta.playerId, msg.steps, msg.pieceId || null);
         if (res?.error) sendError(ws, res.error);
         break;
       case 'BOMB_DEFENSE':
@@ -248,18 +248,18 @@ attachWebSocketServer(server, (ws) => {
   });
 });
 
-// 1-second authoritative server heartbeat & AI pacing loop
+// Authoritative server heartbeat (250ms for crisp turn handoffs) & AI pacing loop
 setInterval(() => {
   for (const room of rooms.values()) {
     room.tick();
   }
-}, 500);
+}, 250);
 
 setInterval(() => {
   for (const room of rooms.values()) {
     stepAIBots(room);
   }
-}, 1350);
+}, 600);
 
 server.listen(PORT, '0.0.0.0', () => {
   const lan = getLanIPs();

@@ -2,17 +2,22 @@
 import { QUICK_EMOTES } from '../shared/constants.mjs';
 
 export function stepAIBots(room) {
-  if (room.phase === 'LOBBY' || room.phase === 'FINISHED' || room.phase === 'PAUSED_VFX') return;
+  if (room.phase === 'LOBBY' || room.phase === 'PREP_READY' || room.phase === 'TURN_HOLD' || room.phase === 'FINISHED' || room.phase === 'PAUSED_VFX') return;
+  const now = Date.now();
 
-  // 1. Check if any AI has a Private 5s Bomb Defense pending
+  // 1. Check if any AI has a Private 5s Bomb Defense pending (wait ~1.4s realistic reaction time!)
   for (const def of room.pendingBombDefenses.slice()) {
     const victim = room.getPlayerById(def.victimId);
-    if (victim && victim.isAI && Math.random() < 0.72) {
+    const elapsed = 5000 - (def.expiresAt - now);
+    if (victim && victim.isAI && elapsed >= 1400 && Math.random() < 0.72) {
       const choice = def.hasReflect ? 'reflect' : (def.hasImmune ? 'immune' : 'skip');
       room.respondPrivateBombDefense(victim.id, def.id, choice);
       return;
     }
   }
+
+  // Respect natural AI thinking / animation-wait delay!
+  if (room.aiReadyAt && now < room.aiReadyAt) return;
 
   // 2. Check if any AI wants to react in Global 5s Immune Window (25% chance against high-threat cards)
   if (room.phase === 'IMMUNE_WINDOW' && room.pendingCardPlay) {
@@ -80,21 +85,24 @@ export function stepAIBots(room) {
   }
 
   if (room.phase === 'MOVE_CARD_STEP') {
-    const legal = room.getMoveCardLegalSteps(cur);
-    if (legal.length === 0) return;
-    const pc = cur.pieces.find(x => x.id === room.moveCardPieceId);
-    // Smart AI segmented Move Card: prefer finishing > shortcut > same-color jump (shortest steps to chain!) > max steps!
-    let bestStep = legal[legal.length - 1], bestScore = -999;
-    for (const s of legal) {
-      const sim = room.simulatePieceMove(pc, s, true);
-      if (!sim) continue;
-      let score = s * 1.2;
-      if (sim.finalPos.zone === 'finished') score += 600;
-      if (sim.shortcut) score += 260 - s * 5;
-      else if (sim.jumped) score += 120 - s * 6; // Prefer shortest hop to trigger same-color jump and save remaining steps!
-      if (score > bestScore) { bestScore = score; bestStep = s; }
+    const map = room.getMoveCardLegalMap(cur);
+    const pids = Object.keys(map);
+    if (pids.length === 0) return;
+    // Smart AI evaluates ALL own on-board pieces x remaining steps!
+    let bestPid = pids[0], bestStep = map[pids[0]][0], bestScore = -999;
+    for (const pid of pids) {
+      const pc = cur.pieces.find(x => x.id === pid);
+      for (const s of map[pid]) {
+        const sim = room.simulatePieceMove(pc, s, true);
+        if (!sim) continue;
+        let score = s * 1.2 + (pc.progress || 0) * 0.4;
+        if (sim.finalPos.zone === 'finished') score += 600;
+        if (sim.shortcut) score += 260 - s * 5;
+        else if (sim.jumped) score += 120 - s * 6;
+        if (score > bestScore) { bestScore = score; bestPid = pid; bestStep = s; }
+      }
     }
-    room.executeMoveCardSegment(cur.id, bestStep);
+    room.executeMoveCardSegment(cur.id, bestStep, bestPid);
     return;
   }
 
@@ -149,13 +157,10 @@ function chooseAICardPlay(room, ai) {
     return { uid: wheelCard.uid, params: {} };
   }
 
-  // Priority 4: Move card (pick furthest on-board piece)
+  // Priority 4: Move card (can distribute 11 steps across any own on-board pieces!)
   const moveCard = ai.hand.find(c => c.cardId === 'move');
   if (moveCard && room.canPlayerUseCardNow(ai, 'move')) {
-    const target = ai.pieces
-      .filter(pc => pc.zone !== 'hangar' && pc.zone !== 'finished')
-      .sort((a, b) => b.progress - a.progress)[0];
-    if (target) return { uid: moveCard.uid, params: { pieceId: target.id } };
+    return { uid: moveCard.uid, params: {} };
   }
 
   // Priority 5: Swap own lagging outer piece with leading enemy outer piece

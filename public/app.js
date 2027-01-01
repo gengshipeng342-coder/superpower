@@ -37,9 +37,11 @@ const ui = {
   lastBombDefId: null,
   lastTickSec: null,
   latestBroadcastText: '欢迎来到超能力飞行棋 · 支持单机离线AI与真人联机！',
+  latestBroadcastColor: '#facc15',
 
   inspectCardUid: null,
   prepFocusCardId: null,
+  moveCardSelectedPieceId: null,
   targetMode: null,
   showChat: true,
   showMobileChat: false,
@@ -79,7 +81,7 @@ function startOfflineSoloMatch(totalPlayers = 4) {
 
   const room = new GameRoom('单机', (rm) => {
     handleStateUpdate(rm.getStateForPlayer(ui.myPlayerId));
-  });
+  }, null, { pacing: true });
   ui.localRoom = room;
   room.addPlayer({ id: ui.myPlayerId, name: ui.myName || '海火子', avatar: ui.myAvatar || 'cmd_red', isAI: false });
   const aiRoster = [
@@ -92,8 +94,8 @@ function startOfflineSoloMatch(totalPlayers = 4) {
   }
   room.startGame(ui.myPlayerId);
 
-  ui.localTickTimer = setInterval(() => { if (ui.localRoom) ui.localRoom.tick(); }, 500);
-  ui.localAITimer = setInterval(() => { if (ui.localRoom) stepAIBots(ui.localRoom); }, 1350);
+  ui.localTickTimer = setInterval(() => { if (ui.localRoom) ui.localRoom.tick(); }, 250);
+  ui.localAITimer = setInterval(() => { if (ui.localRoom) stepAIBots(ui.localRoom); }, 600);
 }
 
 // ==================== WEBSOCKET ONLINE CONNECTION ====================
@@ -171,7 +173,7 @@ function dispatchAction(payload) {
       case 'USE_WHEEL': res = r.useQuantumWheel(pid); break;
       case 'WHEEL_CHOOSE': r.chooseWheelCustomValue(pid, payload.value); break;
       case 'MOVE_PIECE': res = r.executeMove(pid, payload.pieceId, false); break;
-      case 'MOVE_CARD_STEP': res = r.executeMoveCardSegment(pid, payload.steps); break;
+      case 'MOVE_CARD_STEP': res = r.executeMoveCardSegment(pid, payload.steps, payload.pieceId || null); break;
       case 'BOMB_DEFENSE': res = r.respondPrivateBombDefense(pid, payload.defenseId, payload.choice); break;
       case 'CHAT': r.sendChat(pid, payload.text); break;
       case 'EMOTE': r.sendEmote(pid, payload.emote); break;
@@ -213,27 +215,22 @@ function handleStateUpdate(st) {
     if (ui.inspectCardUid) ui.inspectCardUid = null;
   }
 
-  // 1. Movement SFX & voice cues (takeoff / step / same-color jump / direct shortcut / finish!)
+  // 1. Movement SFX & crisp one-shot voice cues (never double-speak if a major broadcast/bomb also fires!)
+  const hasMajorEvent = Boolean(st.latestEvent && st.latestEvent.seq > ui.lastEventSeq && ['BOMB_HIT', 'BROADCAST', 'TACTICAL_PAUSE'].includes(st.latestEvent.type));
   let spokeEvent = false;
   if (st.lastMoveTrail && st.lastMoveTrail.seq > ui.lastSoundTrailSeq) {
     ui.lastSoundTrailSeq = st.lastMoveTrail.seq;
     const tr = st.lastMoveTrail;
     if (tr.finished) {
       sound.playFinish();
-      sound.speak(`恭喜${tr.playerName}，一架战机抵达终点！`, true);
-      spokeEvent = true;
+      if (!hasMajorEvent) { sound.speak(`${tr.playerName}一架战机抵达终点`, false); spokeEvent = true; }
     } else if (tr.shortcut) {
       sound.playShortcut();
-      sound.speak(`${tr.playerName}飞跃直飞航线！`, false);
-      spokeEvent = true;
+      if (!hasMajorEvent) { sound.speak('飞跃直飞航线', false); spokeEvent = true; }
     } else if (tr.jumped) {
       sound.playJump();
-      sound.speak('同色跳格！', false);
-      spokeEvent = true;
     } else if (tr.action === 'takeoff') {
       sound.playTakeoff();
-      sound.speak(`${tr.playerName}战机起飞！`, false);
-      spokeEvent = true;
     } else {
       sound.playStep();
     }
@@ -245,7 +242,7 @@ function handleStateUpdate(st) {
     sound.playSecretAlert();
   }
 
-  // 3. Global Broadcast, Dice, Wheel, Bomb, Pause, Emote SFX + Chinese Voice!
+  // 3. Global Broadcast, Dice, Wheel, Bomb, Pause, Emote SFX + Concise One-Shot Chinese Voice!
   if (st.latestEvent && st.latestEvent.seq > ui.lastEventSeq) {
     ui.lastEventSeq = st.latestEvent.seq;
     const ev = st.latestEvent;
@@ -255,15 +252,21 @@ function handleStateUpdate(st) {
       if (tStr.includes('冠军')) {
         sound.playVictory();
         sound.speak(tStr, true);
+      } else if (tStr.includes('抵达终点')) {
+        sound.playFinish();
+        sound.speak(tStr, false);
       } else if (tStr.includes('正式开战')) {
         sound.playGameStart();
-        sound.speak('全员准备就绪，星际超能力飞行棋，正式开战！', true);
-      } else if (tStr.includes('免疫') || tStr.includes('套娃')) {
+        sound.speak('星际超能力飞行棋，正式开战', false);
+      } else if (tStr.includes('抢先发动') || tStr.includes('套娃') || tStr.includes('彻底失效')) {
         sound.playImmuneAlarm();
         sound.speak(tStr, true);
+      } else if (tStr.includes('没有人使用免疫卡') || tStr.includes('激活【转盘卡】') || tStr.includes('开启 11 步') || tStr.includes('黄金无畏舰降临') || tStr.includes('空间折跃') || tStr.includes('偶数出行绑定')) {
+        // Already announced once when card was played -> play crisp SFX only, DO NOT repeat voice!
+        sound.playSkillCast();
       } else {
         sound.playSkillCast();
-        sound.speak(tStr, true);
+        sound.speak(tStr, false);
       }
       spokeEvent = true;
     } else if (ev.type === 'DICE_ROLLED') {
@@ -275,62 +278,70 @@ function handleStateUpdate(st) {
     } else if (ev.type === 'BOMB_HIT') {
       showBigBroadcast(`💥 轰炸击落！`, `【${ev.attackerName}】击落了【${ev.victimName}】的战机！`, '#fb7185');
       sound.playBomb();
-      sound.speak(`轰炸击落！${ev.attackerName}击落了${ev.victimName}的战机！`, true);
+      sound.speak(`${ev.attackerName}轰炸击落了${ev.victimName}`, true);
+      spokeEvent = true;
+    } else if (ev.type === 'CHAT') {
+      showBigBroadcast(`💬 【${ev.playerName}】`, ev.text, FACTION_META[ev.seat]?.main || '#38bdf8');
+      sound.playEmote();
+      sound.speak(`${ev.playerName}说，${ev.text}`, false);
       spokeEvent = true;
     } else if (ev.type === 'EMOTE') {
       showBigBroadcast(`💬 【${ev.playerName}】`, ev.emote, FACTION_META[ev.seat]?.main || '#38bdf8');
       sound.playEmote();
-      sound.speak(`${ev.playerName}说，${ev.emote}`, false);
+      sound.speak(`${ev.playerName}，${ev.emote}`, false);
       spokeEvent = true;
     } else if (ev.type === 'TACTICAL_PAUSE') {
       showBigBroadcast(ev.title, ev.subtitle, ev.color || '#fb7185', ev.img || '');
       sound.playReflectPause();
-      sound.speak(`${ev.title} ${ev.subtitle}`, true);
+      sound.speak(ev.title, true);
       spokeEvent = true;
     }
   }
 
-  // 4. Gentle turn-start voice reminder when it newly becomes MY turn (if nothing else just spoke)
-  const newlyMyTurn = st.currentPlayerId === ui.myPlayerId && (prevTurnId !== ui.myPlayerId || prevPhase !== st.phase);
-  if (newlyMyTurn && !spokeEvent) {
-    if (st.phase === 'SKILL_ASK') {
-      sound.playClick();
-      sound.speak('轮到你了，是否使用技能？', false);
-    } else if (st.phase === 'ROLL_WAIT' && prevPhase !== 'SKILL_ASK') {
-      sound.playClick();
-      sound.speak('轮到你掷骰子', false);
-    } else if (st.phase === 'ROLL_CHOICE') {
-      sound.playClick();
-      sound.speak('请选择掷骰子或启动转盘', false);
+  // 4. Subtle chime only when turn reaches you (no repetitive nagging voice!)
+  const newlyMyTurn = st.currentPlayerId === ui.myPlayerId && prevTurnId !== ui.myPlayerId;
+  if (newlyMyTurn && !spokeEvent && (st.phase === 'SKILL_ASK' || st.phase === 'ROLL_WAIT' || st.phase === 'ROLL_CHOICE')) {
+    sound.playClick();
+  }
+
+  if (st.phase === 'MOVE_CARD_STEP' && st.currentPlayerId === ui.myPlayerId) {
+    const legalMap = st.moveCardLegalMap || {};
+    if (!ui.moveCardSelectedPieceId || !legalMap[ui.moveCardSelectedPieceId]) {
+      ui.moveCardSelectedPieceId = (st.moveCardPieceId && legalMap[st.moveCardPieceId])
+        ? st.moveCardPieceId
+        : (Object.keys(legalMap)[0] || null);
     }
+  } else {
+    ui.moveCardSelectedPieceId = null;
   }
 
   renderPauseOverlay(st);
-  boardRenderer.update(st, ui.myPlayerId, ui.targetMode);
+  boardRenderer.update(st, ui.myPlayerId, ui.targetMode, ui.moveCardSelectedPieceId);
   render();
 }
 
-// ==================== HUGE CINEMATIC GLOBAL BROADCAST ====================
-let bcTimer = null;
-function showBigBroadcast(title, subtitle = '', accentColor = '#38bdf8', imgKey = '') {
+// ==================== NON-BLOCKING TOP-BAR BROADCAST (NEVER COVERS BOARD!) ====================
+let bcFlashTimer = null;
+function showBigBroadcast(title, subtitle = '', accentColor = '#facc15', _imgKey = '') {
   ui.latestBroadcastText = subtitle ? `${title} · ${subtitle}` : title;
-  const el = document.getElementById('bigBroadcast');
-  if (!el) return;
-  el.classList.remove('hidden', 'broadcast-slam');
-  void el.offsetWidth;
-  el.innerHTML = `
-    <div class="shine-bar" style="display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 20px;border-radius:18px;border:2px solid ${accentColor};background:linear-gradient(135deg,rgba(6,16,36,0.97),rgba(15,28,58,0.97));box-shadow:0 0 46px ${accentColor}77,0 18px 48px rgba(0,0,0,0.88);">
-      ${imgKey ? `<img src="./assets/${imgKey}.jpg" style="width:58px;height:58px;border-radius:12px;object-fit:cover;border:2px solid ${accentColor};flex-shrink:0;" />` : `<div style="width:50px;height:50px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0;background:${accentColor}26;border:2px solid ${accentColor};">📢</div>`}
-      <div style="text-align:left;min-width:0;">
-        <div style="font-size:10.5px;font-weight:900;letter-spacing:0.22em;color:${accentColor};margin-bottom:2px;">★ 全场公开播报 ★</div>
-        <div style="font-size:19px;font-weight:900;color:#ffffff;line-height:1.2;">${escapeHtml(title)}</div>
-        ${subtitle ? `<div style="font-size:12.5px;font-weight:700;color:#e2e8f0;margin-top:4px;">${escapeHtml(subtitle)}</div>` : ''}
-      </div>
-    </div>
-  `;
-  el.classList.add('broadcast-slam');
-  clearTimeout(bcTimer);
-  bcTimer = setTimeout(() => el.classList.add('hidden'), 3350);
+  ui.latestBroadcastColor = accentColor || '#facc15';
+
+  // Ensure the old board-covering banner stays permanently hidden
+  const oldBig = document.getElementById('bigBroadcast');
+  if (oldBig) oldBig.classList.add('hidden');
+
+  // Update the top-bar broadcast strip in-place with a crisp color flash (ZERO DOM rebuild, ZERO board overlap!)
+  const strip = document.getElementById('topBroadcastStrip');
+  const txt = document.getElementById('topBroadcastText');
+  if (txt) txt.textContent = ui.latestBroadcastText;
+  if (strip) {
+    strip.style.borderColor = ui.latestBroadcastColor;
+    strip.classList.remove('broadcast-pulse');
+    void strip.offsetWidth;
+    strip.classList.add('broadcast-pulse');
+    clearTimeout(bcFlashTimer);
+    bcFlashTimer = setTimeout(() => strip.classList.remove('broadcast-pulse'), 1400);
+  }
 }
 
 // ==================== FULL DICE ROLLING PROCESS ====================
@@ -365,7 +376,7 @@ function playFullDiceAnimation(playerName, finalVal, extraRoll) {
       sound.playDiceTick();
       const face = ((tick * 2 + Math.floor(Math.random() * 5)) % 6) + 1;
       sound.playDiceLand(finalVal);
-      sound.speak(`${playerName}掷出了${finalVal}点${extraRoll ? '，奖励连续再掷一次！' : ''}`, true);
+      sound.speak(`${playerName}掷出${finalVal}点${extraRoll ? '，再掷一次' : ''}`, false);
       modal.innerHTML = `
         <div class="hud-panel" style="border-radius:26px;padding:24px 30px;max-width:340px;width:100%;border:2px solid #38bdf8;text-align:center;">
           <div style="font-size:12px;font-weight:900;letter-spacing:0.2em;color:#7dd3fc;margin-bottom:10px;">🎲 全息骰子高速翻滚中...</div>
@@ -376,7 +387,7 @@ function playFullDiceAnimation(playerName, finalVal, extraRoll) {
       diceStepTimer = setTimeout(step, delays[tick - 1]);
     } else {
       sound.playDiceLand(finalVal);
-      sound.speak(`${playerName}掷出了${finalVal}点${extraRoll ? '，奖励连续再掷一次！' : ''}`, true);
+      sound.speak(`${playerName}掷出${finalVal}点${extraRoll ? '，再掷一次' : ''}`, false);
       modal.innerHTML = `
         <div class="hud-panel" style="border-radius:26px;padding:24px 30px;max-width:360px;width:100%;border:2px solid ${finalVal === 6 ? '#facc15' : '#38bdf8'};box-shadow:0 0 60px ${finalVal === 6 ? 'rgba(250,204,21,0.55)' : 'rgba(56,189,248,0.55)'};text-align:center;">
           <div style="font-size:12px;font-weight:900;letter-spacing:0.18em;color:${finalVal === 6 ? '#fde047' : '#7dd3fc'};margin-bottom:6px;">${finalVal === 6 ? '🔥 掷出 6 点 · 奖励连续再掷！' : '✨ 落点锁定 · 全员同步'}</div>
@@ -406,7 +417,6 @@ function playFullWheelAnimation(playerName, targetIdx, resultVal, isMe) {
 
   showBigBroadcast(`🎡 【${playerName}】发动【转盘技能卡】！`, '高收益 8 扇区量子转盘启动，全员实时观战！', '#f59e0b', 'card_wheel');
   sound.playSkillCast();
-  sound.speak(`${playerName}启动量子转盘！`, true);
 
   modal.innerHTML = `
     <div class="hud-panel" style="border-radius:22px;padding:16px 20px;max-width:440px;width:92vw;max-height:92dvh;overflow-y:auto;border:2px solid #f59e0b;box-shadow:0 0 60px rgba(245,158,11,0.4);text-align:center;">
@@ -467,7 +477,7 @@ function playFullWheelAnimation(playerName, targetIdx, resultVal, isMe) {
       ui.wheelAnimating = false;
       const winText = resultVal === 'choose' ? '任意自选 1~6 点' : `${resultVal} 点`;
       sound.playWheelWin();
-      sound.speak(`${playerName}转盘停在${resultVal === 'choose' ? '任意自选一到六点' : `${resultVal}点`}！`, true);
+      sound.speak(`${playerName}转盘停在${resultVal === 'choose' ? '任意自选一到六点' : `${resultVal}点`}！`, false);
       showBigBroadcast(`🎡 【${playerName}】转盘停在【${winText}】！`, resultVal === 'choose' ? '正在精准选择 1~6 点步数！' : `立即选择战机前进 ${resultVal} 步！`, '#facc15', 'card_wheel');
       if (resultVal === 'choose' && isMe) {
         const box = document.getElementById('liveWheelChooseBox');
@@ -918,18 +928,24 @@ function renderDecisionHub(st) {
       </div>`;
   }
 
-  // 7b. MOVE_CARD_STEP (Segmented 11-step Move Card — must spend all 11 steps, can split to chain jumps/shortcuts!)
+  // 7b. MOVE_CARD_STEP (Segmented 11-step Move Card — split freely across ANY own on-board pieces!)
   if (st.phase === 'MOVE_CARD_STEP' && isMyTurn) {
     const rem = st.moveCardRemaining || 0;
-    const legalStepSet = new Set(st.moveCardLegalSteps || []);
+    const legalMap = st.moveCardLegalMap || {};
+    const selPid = (ui.moveCardSelectedPieceId && legalMap[ui.moveCardSelectedPieceId])
+      ? ui.moveCardSelectedPieceId
+      : (st.moveCardPieceId && legalMap[st.moveCardPieceId] ? st.moveCardPieceId : Object.keys(legalMap)[0]);
+    const selPc = (me?.pieces || []).find(p => p.id === selPid);
+    const legalStepSet = new Set(legalMap[selPid] || []);
+    const onBoardCount = Object.keys(legalMap).length;
     return `
       <div class="hud-panel decision-hub hub-urgent-cyan">
         <div class="hub-top">
           <span class="hub-badge" style="background:rgba(56,189,248,0.24);border-color:#38bdf8;color:#7dd3fc;">⚡ 移动卡分段行进</span>
           <span class="hub-timer" style="color:#7dd3fc;">剩 ${rem}/11 步</span>
         </div>
-        <div class="hub-title" style="color:#7dd3fc;">选择本段前进步数（须走完 11 步）</div>
-        <div class="hub-desc">可先走几格落同色格触发「跳格+4 / 直飞」，再继续走完剩余步数（全程免炸）：</div>
+        <div class="hub-title" style="color:#7dd3fc;">当前选中：${selPc ? `${selPc.slot + 1}号战机` : '己方战机'}</div>
+        <div class="hub-desc">${onBoardCount > 1 ? '👆 <strong>直接点棋盘上其他己方发光战机即可切换分配步数！</strong>' : ''}可分段前进触发同色跳格/直飞，须走完 11 步（全程免炸）：</div>
         <div class="hub-step-grid">
           ${Array.from({ length: rem }, (_, i) => i + 1).map(n => `
             <button class="btn btn-cyan btn-sm" ${legalStepSet.has(n) ? '' : 'disabled'} onclick="window.__moveCardStep(${n})">${n}步</button>
@@ -948,6 +964,18 @@ function renderDecisionHub(st) {
         </div>
         <div class="hub-title" style="color:#7dd3fc;">掷出 ${st.pendingSteps} 点 · 请选棋子走棋！</div>
         <div class="hub-desc">👆 请直接点击棋盘上带发光圈的己方战机即可行动${st.pendingSteps === 6 ? '（掷出 6 点可任选基地内战机起飞或移动场上战机）' : ''}。</div>
+      </div>`;
+  }
+
+  // 8b. TURN_HOLD (Strictly waiting for current player's animation & voice to complete before next turn!)
+  if (st.phase === 'TURN_HOLD') {
+    return `
+      <div class="hud-panel decision-hub hub-idle">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.45);color:#bae6fd;">⏳ 回合结算中</span>
+        </div>
+        <div class="hub-title" style="color:${curP ? FACTION_META[curP.seat].hi : '#e2e8f0'};">${curP ? escapeHtml(curP.name) : ''} 行动结算...</div>
+        <div class="hub-desc">等待本轮动画与语音播报结束后，再进入下一位指挥官回合。</div>
       </div>`;
   }
 
@@ -1065,12 +1093,12 @@ function renderBattle(st) {
           <button class="btn btn-dark btn-sm" onclick="window.__returnLobby()">退出</button>
         </div>
 
-        <div class="hud-panel broadcast-strip">
-          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span style="padding:1px 6px;border-radius:5px;background:#facc15;color:#020617;font-size:10px;font-weight:900;flex-shrink:0;">📢播报</span>
-            <span class="broadcast-text">${escapeHtml(ui.latestBroadcastText)}</span>
+        <div id="topBroadcastStrip" class="hud-panel broadcast-strip" style="border-color:${ui.latestBroadcastColor || 'rgba(250, 204, 21, 0.8)'};">
+          <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+            <span style="padding:2px 7px;border-radius:6px;background:#facc15;color:#020617;font-size:10.5px;font-weight:900;flex-shrink:0;">📢播报</span>
+            <span id="topBroadcastText" class="broadcast-text">${escapeHtml(ui.latestBroadcastText)}</span>
           </div>
-          ${st.lastDice ? `<span style="font-size:11px;font-weight:900;color:#7dd3fc;flex-shrink:0;">🎲${st.lastDice}点</span>` : ''}
+          ${st.lastDice ? `<span style="font-size:11.5px;font-weight:900;color:#7dd3fc;flex-shrink:0;">🎲${st.lastDice}点</span>` : ''}
         </div>
       </header>
 
@@ -1202,7 +1230,7 @@ function render() {
     const canvas = document.getElementById('boardCanvas');
     if (canvas) {
       boardRenderer.attach(canvas);
-      boardRenderer.update(st, ui.myPlayerId, ui.targetMode);
+      boardRenderer.update(st, ui.myPlayerId, ui.targetMode, ui.moveCardSelectedPieceId);
       canvas.onclick = (e) => onBoardCanvasClick(e);
     }
     const logBox = document.getElementById('chatLogBox');
@@ -1247,6 +1275,19 @@ function onBoardCanvasClick(e) {
     boardRenderer.update(st, ui.myPlayerId, ui.targetMode); render(); return;
   }
 
+  if (st.phase === 'MOVE_CARD_STEP' && st.currentPlayerId === ui.myPlayerId) {
+    const legalMap = st.moveCardLegalMap || {};
+    if (piece.ownerId === ui.myPlayerId && legalMap[piece.id]) {
+      sound.playClick();
+      ui.moveCardSelectedPieceId = piece.id;
+      boardRenderer.update(st, ui.myPlayerId, ui.targetMode, ui.moveCardSelectedPieceId);
+      render();
+    } else if (piece.ownerId === ui.myPlayerId) {
+      showBigBroadcast('⚠️ 该战机无法移动', '基地内或已到终点的战机不可用移动卡', '#f59e0b');
+    }
+    return;
+  }
+
   if (st.phase === 'MOVE_SELECT' && st.currentPlayerId === ui.myPlayerId) {
     if (st.legalMovePieceIds.includes(piece.id)) dispatchAction({ type: 'MOVE_PIECE', pieceId: piece.id });
     else if (piece.ownerId === ui.myPlayerId) showBigBroadcast('⚠️ 该战机不可行动', '请点发光高亮的己方战机', '#f59e0b');
@@ -1288,7 +1329,10 @@ window.__toggleAudio = () => {
   document.querySelectorAll('.js-audio-btn').forEach(b => { b.textContent = sound.getModeLabel(); });
 };
 window.__skipSkill = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'SKIP_SKILL' }); };
-window.__moveCardStep = (steps) => { sound.playClick(); dispatchAction({ type: 'MOVE_CARD_STEP', steps }); };
+window.__moveCardStep = (steps) => {
+  sound.playClick();
+  dispatchAction({ type: 'MOVE_CARD_STEP', steps, pieceId: ui.moveCardSelectedPieceId });
+};
 window.__pickPrepCard = (cardId) => { sound.playCardSelect(); ui.prepFocusCardId = cardId; render(); };
 window.__confirmPrepReady = () => { sound.playPrepReady(); dispatchAction({ type: 'CONFIRM_PREP_READY' }); };
 window.__rollDice = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'ROLL_DICE' }); };
@@ -1299,7 +1343,7 @@ window.__cancelInspect = () => { sound.playClick(); ui.inspectCardUid = null; re
 window.__confirmCard = (cardUid, cardId) => {
   sound.playClick();
   ui.inspectCardUid = null;
-  if (cardId === 'wheel') { dispatchAction({ type: 'PLAY_CARD', cardUid, params: {} }); return; }
+  if (cardId === 'wheel' || cardId === 'move') { dispatchAction({ type: 'PLAY_CARD', cardUid, params: {} }); return; }
   ui.targetMode = { cardUid, cardId, chosenIds: [], stepCount: 6, targetSeat: null, dispelType: null, targetAllianceId: null };
   boardRenderer.update(ui.gameState, ui.myPlayerId, ui.targetMode); render();
 };

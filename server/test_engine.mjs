@@ -1,6 +1,7 @@
 // Automated Rule & Edge-Case Verification Suite for Superpower Aeroplane Chess
 import assert from 'node:assert/strict';
 import { GameRoom } from './gameEngine.mjs';
+import { stepAIBots } from './aiBot.mjs';
 import { getOuterIndex, PREV_FACTION } from '../shared/constants.mjs';
 
 function makeRoom(playerCount = 4) {
@@ -89,6 +90,15 @@ function makeRoom(playerCount = 4) {
   assert.equal(sim18.shortcut, true);
   assert.equal(sim18.finalPos.progress, 34, '直飞18->30后自身同色继续跳+4至34');
 
+  // Exact finish bounceback check: 1 step before finish (homeIdx=4)
+  // Roll 1 -> finish! Roll 2 -> advance 1 to finish (5), bounce back 1 to original spot (4)! Roll 3 -> bounce back to 3!
+  p0.pieces[3].zone = 'home'; p0.pieces[3].homeLane = p0.seat; p0.pieces[3].homeIdx = 4;
+  assert.equal(r.simulatePieceMove(p0.pieces[3], 1, false).finalPos.zone, 'finished', '差1格掷1直接到达终点');
+  assert.equal(r.simulatePieceMove(p0.pieces[3], 2, false).finalPos.homeIdx, 4, '差1格掷2进1退1回到原位4');
+  assert.equal(r.simulatePieceMove(p0.pieces[3], 3, false).finalPos.homeIdx, 3, '差1格掷3进1退2落到3');
+  p0.pieces[3].homeIdx = 3;
+  assert.equal(r.simulatePieceMove(p0.pieces[3], 3, false).finalPos.homeIdx, 4, '差2格掷3进2退1停在终点前一格4');
+
   // Bomb pc0 back to hangar -> evenLaunch must STILL be true!
   const enemy = r.players[1];
   const ep = enemy.pieces[0];
@@ -131,59 +141,55 @@ function makeRoom(playerCount = 4) {
   console.log('PASS 3: 替身卡永久无敌/双倍速 + 免疫卡主动驱散校验通过');
 }
 
-// 4. 移动卡 (分段走完 11 步，分段可触发同色跳格与直飞，全程免炸共存) & 替换卡 (outer only, hangar/home locked)
+// 4. 移动卡 (分段走完 11 步，可作用于不同己方场上棋子，可触发同色跳格与直飞，全程免炸共存) & 替换卡
 {
   const r = makeRoom(4);
   const p0 = r.getCurrentPlayer();
   const p1 = r.players[1];
   const pc0 = p0.pieces[0];
+  const pc1 = p0.pieces[1];
   const ep0 = p1.pieces[0];
   pc0.zone = 'takeoff'; pc0.progress = 0; pc0.outerIdx = -1;
-  // Put enemy at progress=14 (where segment 2 jumps to!) -> must coexist with ZERO bombing!
+  pc1.zone = 'outer'; pc1.progress = 10; pc1.outerIdx = getOuterIndex(pc1.seat, 10);
+  // Put enemy at progress=14 (where pc1 jumps to!) -> must coexist with ZERO bombing!
   const targetOuter14 = getOuterIndex(pc0.seat, 14);
   ep0.zone = 'outer'; ep0.progress = 10; ep0.outerIdx = targetOuter14;
 
   p0.hand = [{ uid: 'u_move', cardId: 'move' }];
   r.phase = 'SKILL_ASK'; r.skillUsedThisTurn = false;
-  assert.equal(r.playActiveCard(p0.id, 'u_move', { pieceId: pc0.id }).ok, true);
+  assert.equal(r.playActiveCard(p0.id, 'u_move', {}).ok, true);
   r.resolveImmuneWindow();
   assert.equal(r.phase, 'MOVE_CARD_STEP');
   assert.equal(r.moveCardRemaining, 11);
 
-  // Segment 1: 2 steps -> progress 2 (own color!) -> jumps +4 to progress 6 (9 steps left!)
-  assert.equal(r.executeMoveCardSegment(p0.id, 2).ok, true);
-  assert.equal(pc0.progress, 6, '移动卡第1段走2格落同色格跳至6');
+  // Segment 1 on pc0: 2 steps -> progress 2 (own color!) -> jumps +4 to progress 6 (9 steps left!)
+  assert.equal(r.executeMoveCardSegment(p0.id, 2, pc0.id).ok, true);
+  assert.equal(pc0.progress, 6, '移动卡第1段作用于pc0走2格跳至6');
   assert.equal(r.moveCardRemaining, 9);
-  assert.equal(r.phase, 'MOVE_CARD_STEP', '未走完11步前必须继续留在移动卡分段阶段');
 
-  // Segment 2: 4 steps -> progress 10 (own color!) -> jumps +4 to progress 14 (coexists with enemy, 5 steps left!)
-  assert.equal(r.executeMoveCardSegment(p0.id, 4).ok, true);
-  assert.equal(pc0.progress, 14, '移动卡第2段走4格落同色格跳至14');
+  // Segment 2 switched to pc1: 4 steps -> progress 14 (own color!) -> jumps 18 -> flies 30 (5 steps left!)
+  assert.equal(r.executeMoveCardSegment(p0.id, 4, pc1.id).ok, true);
+  assert.equal(pc1.progress, 30, '移动卡第2段切换作用于pc1走4格连跳直飞至30');
   assert.equal(ep0.zone, 'outer', '移动卡全程不能轰炸，敌机和平共存');
   assert.equal(r.moveCardRemaining, 5);
 
-  // Segment 3: 4 steps -> progress 18 (shortcut!) -> flies 30 -> jumps +4 to 34 (1 step left!)
-  assert.equal(r.executeMoveCardSegment(p0.id, 4).ok, true);
-  assert.equal(pc0.progress, 34, '移动卡第3段走4格触发直飞18->30->34');
-  assert.equal(r.moveCardRemaining, 1);
-
-  // Segment 4: final 1 step -> progress 35, all 11 steps spent -> turn finishes!
-  assert.equal(r.executeMoveCardSegment(p0.id, 1).ok, true);
-  assert.equal(pc0.progress, 35);
+  // Segment 3 back to pc0: remaining 5 steps -> progress 11 (0 steps left -> turn finishes!)
+  assert.equal(r.executeMoveCardSegment(p0.id, 5, pc0.id).ok, true);
+  assert.equal(pc0.progress, 11, '移动卡第3段切回pc0走完最后5步');
   assert.equal(r.moveCardRemaining, 0);
-  assert.notEqual(r.phase, 'MOVE_CARD_STEP', '走完11步后移动卡结束并流转回合');
+  assert.notEqual(r.phase, 'MOVE_CARD_STEP', '11步全部分配走完后移动卡结束并流转回合');
 
   // Swap card rejects hangar & home stretch, accepts 2 outer pieces
   r.turnIdx = 0; r.phase = 'SKILL_ASK'; r.skillUsedThisTurn = false;
   p0.hand = [{ uid: 'u_swap', cardId: 'swap' }];
-  assert.ok(r.playActiveCard(p0.id, 'u_swap', { pieceId1: pc0.id, pieceId2: p0.pieces[1].id }).error, '停机坪棋子必须禁换');
+  assert.ok(r.playActiveCard(p0.id, 'u_swap', { pieceId1: pc0.id, pieceId2: p0.pieces[2].id }).error, '停机坪棋子必须禁换');
   ep0.outerIdx = getOuterIndex(pc0.seat, 22);
   const before1 = pc0.outerIdx, before2 = ep0.outerIdx;
   assert.equal(r.playActiveCard(p0.id, 'u_swap', { pieceId1: pc0.id, pieceId2: ep0.id }).ok, true);
   r.resolveImmuneWindow();
   assert.equal(pc0.outerIdx, before2);
   assert.equal(ep0.outerIdx, before1);
-  console.log('PASS 4: 移动卡11步分段连跳免炸 + 替换卡禁区锁定与外圈互换校验通过');
+  console.log('PASS 4: 移动卡11步跨多子分段连跳免炸 + 替换卡禁区锁定与外圈互换校验通过');
 }
 
 // 5. 私密5秒反弹卡 (invisible to others, triggers PAUSED_VFX & counter-bombs attacker!) + 时光倒流复活
@@ -258,4 +264,29 @@ function makeRoom(playerCount = 4) {
   console.log('PASS 6: 全局5秒免疫套娃 + 15分钟结盟失效 + 2子自动终点转换校验通过');
 }
 
-console.log('\n✅ ALL 6 TEST SUITES (ALL 10 SUPERPOWER CARDS + CORE RULES) PASSED!');
+// 7. 严格顺序回合衔接 (TURN_HOLD) + AI 思考反应延迟校验
+{
+  const r = new GameRoom('7777', () => {}, null, { pacing: true });
+  r.addPlayer({ id: 'h0', name: '玩家', isAI: false });
+  r.addPlayer({ id: 'ai1', name: 'AI', isAI: true });
+  r.startGame('h0');
+  r.confirmPrepReady('h0');
+  r.skipSkillAsk('h0');
+  // Simulate human rolling 3 with all pieces in hangar -> MUST enter TURN_HOLD (NOT immediately switch to AI!)
+  r.afterStepsDetermined(r.players[0], 3, false, 2400);
+  assert.equal(r.phase, 'TURN_HOLD', '当前玩家掷骰动画未播完前必须保持 TURN_HOLD，绝不抢切下一回合');
+  assert.equal(r.getCurrentPlayer().id, 'h0', '回合归属在播完前仍为当前玩家');
+  stepAIBots(r);
+  assert.equal(r.phase, 'TURN_HOLD', 'TURN_HOLD 期间 AI 绝对不能抢先操作');
+
+  // Advance timer past hold -> switches cleanly to AI, and AI MUST wait reaction delay before acting!
+  r.pendingAdvanceAt = Date.now() - 10;
+  r.tick();
+  assert.equal(r.getCurrentPlayer().id, 'ai1', '播报结束后顺序切换至下一位 AI');
+  const aiPhaseBefore = r.phase;
+  stepAIBots(r);
+  assert.equal(r.phase, aiPhaseBefore, 'AI 刚轮到回合时必须先等待思考反应时间，不能瞬间抢跑');
+  console.log('PASS 7: 严格顺序回合衔接 (TURN_HOLD) + AI 思考反应延迟校验通过');
+}
+
+console.log('\n✅ ALL 7 TEST SUITES (ALL 10 SUPERPOWER CARDS + CORE RULES + TURN PACING) PASSED!');

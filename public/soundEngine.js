@@ -7,6 +7,12 @@ class SoundEngine {
     // mode: 'all' (SFX + Voice) | 'sfx' (SFX only) | 'mute' (Silent)
     this.mode = localStorage.getItem('sl_audio_mode') || 'all';
     this.zhVoice = null;
+    this.speechQueue = [];
+    this.isSpeaking = false;
+    this._activeUtterance = null; // Prevent Chromium GC from dropping onend!
+    this._speechWatchdog = null;
+    this.lastSpokenText = '';
+    this.lastSpokenAt = 0;
     this._bindUnlock();
     this._initVoices();
   }
@@ -71,12 +77,52 @@ class SoundEngine {
   sfxEnabled() { return this.mode === 'all' || this.mode === 'sfx'; }
   voiceEnabled() { return this.mode === 'all'; }
 
-  // ==================== CHINESE VOICE ANNOUNCER ====================
+  // ==================== SEQUENTIAL CHINESE VOICE ANNOUNCER ====================
   stopSpeech() {
+    this.speechQueue = [];
+    this.isSpeaking = false;
+    this._activeUtterance = null;
+    clearTimeout(this._speechWatchdog);
     try { window.speechSynthesis?.cancel(); } catch {}
   }
 
-  speak(rawText, priority = false) {
+  _pumpSpeech() {
+    if (!this.voiceEnabled() || !('speechSynthesis' in window)) return;
+    if (this.isSpeaking || this.speechQueue.length === 0) return;
+
+    const text = this.speechQueue.shift();
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      if (this.zhVoice) u.voice = this.zhVoice;
+      u.rate = 1.12;
+      u.pitch = 1.03;
+      u.volume = 0.95;
+      this._activeUtterance = u;
+      this.isSpeaking = true;
+
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(this._speechWatchdog);
+        this._activeUtterance = null;
+        this.isSpeaking = false;
+        this._pumpSpeech();
+      };
+      u.onend = done;
+      u.onerror = done;
+      // Watchdog prevents Chromium SpeechSynthesis from ever stalling the queue!
+      clearTimeout(this._speechWatchdog);
+      this._speechWatchdog = setTimeout(done, Math.max(4200, text.length * 380));
+      window.speechSynthesis.speak(u);
+    } catch {
+      this._activeUtterance = null;
+      this.isSpeaking = false;
+    }
+  }
+
+  speak(rawText, urgentInterrupt = false) {
     if (!this.voiceEnabled() || !('speechSynthesis' in window)) return;
     // Strip emojis & decorative brackets so TTS sounds natural & crisp!
     const text = String(rawText || '')
@@ -86,18 +132,26 @@ class SoundEngine {
       .trim();
     if (!text) return;
 
-    try {
-      if (priority || window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
-      }
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'zh-CN';
-      if (this.zhVoice) u.voice = this.zhVoice;
-      u.rate = 1.12;
-      u.pitch = 1.03;
-      u.volume = 0.95;
-      window.speechSynthesis.speak(u);
-    } catch {}
+    const now = Date.now();
+    // Hard deduplication: never repeat the same phrase within 4 seconds or if already queued!
+    if ((text === this.lastSpokenText && now - this.lastSpokenAt < 4000) || this.speechQueue.includes(text)) {
+      return;
+    }
+    this.lastSpokenText = text;
+    this.lastSpokenAt = now;
+
+    if (urgentInterrupt) {
+      // Only true tactical interrupts (Reflect Pause / Victory / Bomb) preempt current speech!
+      this.stopSpeech();
+      this.speechQueue.push(text);
+      this._pumpSpeech();
+      return;
+    }
+
+    // Queue sequentially (max 2 pending so voice stays crisp and never piles up)
+    if (this.speechQueue.length >= 2) this.speechQueue.shift();
+    this.speechQueue.push(text);
+    this._pumpSpeech();
   }
 
   // ==================== LOW-LEVEL SYNTH HELPERS ====================

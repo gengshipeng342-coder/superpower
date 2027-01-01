@@ -35,13 +35,14 @@ function clonePosition(piece) {
 }
 
 export class GameRoom {
-  constructor(roomCode, onBroadcast, onPrivate) {
+  constructor(roomCode, onBroadcast, onPrivate, opts = {}) {
     this.roomCode = roomCode;
     this.onBroadcast = onBroadcast; // (room) => void
     this.onPrivate = onPrivate;     // (playerId, event) => void
-    this.phase = 'LOBBY'; // LOBBY | SKILL_ASK | ROLL_CHOICE | ROLL_WAIT | WHEEL_CHOOSE | MOVE_SELECT | MOVE_CARD_STEP | TARGET_SELECT | IMMUNE_WINDOW | PAUSED_VFX | FINISHED
+    this.pacing = Boolean(opts && opts.pacing); // Strict visual/voice turn pacing for live play!
+    this.phase = 'LOBBY'; // LOBBY | PREP_READY | SKILL_ASK | ROLL_CHOICE | ROLL_WAIT | WHEEL_CHOOSE | MOVE_SELECT | MOVE_CARD_STEP | TURN_HOLD | IMMUNE_WINDOW | PAUSED_VFX | FINISHED
     this.hostId = null;
-    this.players = []; // [{ id, seat, name, avatar, isAI, connected, ready, hand:[], wheelCharges:0, portalConverted:false, pieces:[], stats }]
+    this.players = [];
     this.turnIdx = 0;
     this.round = 1;
     this.lastDice = null;
@@ -52,18 +53,25 @@ export class GameRoom {
     this.lastMoveTrail = null;
     this.extraRollEarned = false;
     this.skillUsedThisTurn = false;
-    this.pendingCardPlay = null; // { cardId, playerId, params, immuneStack:[], expiresAt }
-    this.activeCardSelection = null; // { playerId, cardId, step, chosenPieces:[], moveSteps }
-    this.alliances = []; // [{ id, a, b, expiresAt }]
-    this.pendingBombDefenses = []; // [{ id, victimId, attackerId, victimPieceId, attackerPieceId, victimPrevPos, attackerPrevPos, expiresAt }]
-    this.pauseState = null; // { resumePhase, resumeAt, title, subtitle, color, img }
+    this.pendingCardPlay = null;
+    this.activeCardSelection = null;
+    this.alliances = [];
+    this.pendingBombDefenses = [];
+    this.pauseState = null;
     this.phaseDeadline = null;
+    this.pendingAdvanceAt = 0; // Turn-hold timestamp before passing turn to next player
+    this.aiReadyAt = 0;        // Earliest timestamp AI is allowed to act (natural thinking delay!)
     this.logs = [];
-    this.latestEvent = null; // Triggers huge broadcast / dice / wheel animation on clients
+    this.latestEvent = null;
     this.eventSeq = 0;
     this.winnerSeat = null;
     this.rankings = [];
     this.createdAt = Date.now();
+  }
+
+  _delayAI(ms) {
+    if (!this.pacing) return;
+    this.aiReadyAt = Math.max(this.aiReadyAt, Date.now() + ms);
   }
 
   emitEvent(type, payload = {}) {
@@ -238,6 +246,8 @@ export class GameRoom {
     this.moveCardPieceId = null;
     this.lastMoveTrail = null;
     this.pauseState = null;
+    this.pendingAdvanceAt = 0;
+    this.aiReadyAt = 0;
     this.winnerSeat = null;
     this.rankings = [];
 
@@ -336,6 +346,7 @@ export class GameRoom {
     if (!isExtraRoll && this.getUsableActiveCards(cur).length > 0) {
       this.phase = 'SKILL_ASK';
       this.phaseDeadline = Date.now() + SKILL_ASK_MS;
+      this._delayAI(1800); // Natural AI reaction/thinking time before skill decision!
       this.sync();
       return;
     }
@@ -353,6 +364,7 @@ export class GameRoom {
       this.phase = 'ROLL_WAIT';
       this.phaseDeadline = Date.now() + 20000;
     }
+    this._delayAI(1600); // Natural AI thinking pause before rolling dice/wheel!
     this.sync();
   }
 
@@ -414,12 +426,13 @@ export class GameRoom {
     if (sector.val === 'choose') {
       this.phase = 'WHEEL_CHOOSE';
       this.phaseDeadline = Date.now() + 15000;
+      this._delayAI(4600); // Wait for full wheel spin animation before AI picks 1..6!
       this.sync();
     } else {
       this.lastDice = sector.val;
       this.pendingSteps = sector.val;
       this.addLog(`🎡 【${cur.name}】量子转盘停在【${sector.val} 点】！`, '#facc15');
-      this.afterStepsDetermined(cur, sector.val, false);
+      this.afterStepsDetermined(cur, sector.val, false, 4600);
     }
     return { ok: true, sectorIdx, value: sector.val };
   }
@@ -438,18 +451,19 @@ export class GameRoom {
       color: '#facc15',
       img: 'card_wheel'
     });
-    this.afterStepsDetermined(cur, n, false);
+    this.afterStepsDetermined(cur, n, false, 1600);
   }
 
-  afterStepsDetermined(player, steps, isMoveCard) {
+  afterStepsDetermined(player, steps, isMoveCard, animHoldMs = 2400) {
     const legal = this.getLegalMoves(player, steps, isMoveCard);
     if (legal.length === 0) {
       this.addLog(`【${player.name}】点数 ${steps} 无可移动棋子，回合结束`, '#94a3b8');
-      this.finishTurnStep();
+      this.finishTurnStep(animHoldMs);
       return;
     }
     this.phase = 'MOVE_SELECT';
     this.phaseDeadline = Date.now() + 20000;
+    this._delayAI(animHoldMs + 400); // Wait for full dice/wheel animation + brief thinking before AI picks piece!
     this.sync();
   }
 
@@ -526,12 +540,12 @@ export class GameRoom {
             zone = 'finished';
             progress = 56;
           } else {
+            // Reached finish with leftover steps -> reverse direction so the NEXT step bounces 5 -> 4 (exact 1-for-1!)
             dir = -1;
-            homeIdx = 4;
           }
-        } else if (homeIdx < 0) {
+        } else if (homeIdx === 0 && dir === -1 && s < steps - 1) {
+          // Reached start of home lane while bouncing back -> reverse forward so next step goes 0 -> 1
           dir = 1;
-          homeIdx = 1;
         }
       }
     }
@@ -688,20 +702,22 @@ export class GameRoom {
       }
     }
 
-    // Check 终点转换卡 auto-trigger when reaching 2 finished pieces!
+    // Check 终点转换卡 auto-trigger & Piece Finish Broadcast!
     if (piece.zone === 'finished') {
       const finCount = cur.pieces.filter(x => x.zone === 'finished').length;
+      let portalTriggered = false;
       if (finCount === 2 && !cur.portalConverted) {
         const portalIdx = cur.hand.findIndex(c => c.cardId === 'portal');
         if (portalIdx !== -1) {
           cur.hand.splice(portalIdx, 1);
           cur.portalConverted = true;
           cur.stats.skillsUsed++;
+          portalTriggered = true;
           const prevFac = FACTION_META[PREV_FACTION[cur.seat]].cn;
           this.addLog(`🌌 【自动触发】${cur.name} 已有 2 子到达终点，自动发动【终点转换卡】！剩余棋子终点改道至【${prevFac}】终点！`, '#818cf8');
           this.emitEvent('BROADCAST', {
-            title: `🌌 自动触发！【${cur.name}】发动【终点转换卡】！`,
-            subtitle: `2 子到达终点！剩余战机终点提前至【${prevFac}】终点入口，进入终点 6 格后双方共存免炸！`,
+            title: `🌌 【${cur.name}】第 2 架战机抵达终点，自动触发终点转换卡！`,
+            subtitle: `剩余战机终点提前至【${prevFac}】终点入口，进入终点 6 格后双方共存免炸！`,
             color: '#818cf8',
             img: 'card_portal'
           });
@@ -713,27 +729,48 @@ export class GameRoom {
         this.declareWinner(cur);
         return { ok: true };
       }
+
+      // Announce 1st / 2nd / 3rd finished piece aloud + top broadcast!
+      if (!portalTriggered) {
+        this.emitEvent('BROADCAST', {
+          title: `🏁 恭喜【${cur.name}】第 ${finCount} 架战机抵达终点！`,
+          subtitle: `当前进度 ${finCount}/4，距离星门制霸更进一步！`,
+          color: '#facc15'
+        });
+      }
     }
 
     if (!isMoveCard) {
-      this.finishTurnStep();
+      const holdMs = (sim.shortcut || sim.jumped) ? 2100 : 1500;
+      this.finishTurnStep(holdMs);
     }
     return { ok: true, sim };
   }
 
-  // ==================== SEGMENTED 11-STEP MOVE CARD EXECUTION ====================
-  getMoveCardLegalSteps(player) {
-    if (this.phase !== 'MOVE_CARD_STEP' || this.moveCardRemaining <= 0) return [];
-    const pc = player.pieces.find(x => x.id === this.moveCardPieceId);
-    if (!pc || pc.zone === 'hangar' || pc.zone === 'finished') return [];
-    const legal = [];
-    for (let s = 1; s <= this.moveCardRemaining; s++) {
-      if (this.simulatePieceMove(pc, s, true)) legal.push(s);
+  // ==================== SEGMENTED 11-STEP MOVE CARD EXECUTION (ANY OWN ON-BOARD PIECES!) ====================
+  getMoveCardLegalMap(player) {
+    if (this.phase !== 'MOVE_CARD_STEP' || this.moveCardRemaining <= 0) return {};
+    const map = {};
+    for (const pc of player.pieces) {
+      if (pc.zone === 'hangar' || pc.zone === 'finished') continue;
+      const legal = [];
+      for (let s = 1; s <= this.moveCardRemaining; s++) {
+        if (this.simulatePieceMove(pc, s, true)) legal.push(s);
+      }
+      if (legal.length > 0) map[pc.id] = legal;
     }
-    return legal;
+    return map;
   }
 
-  executeMoveCardSegment(playerId, rawSteps) {
+  getMoveCardLegalSteps(player, pieceId = null) {
+    const map = this.getMoveCardLegalMap(player);
+    const pid = pieceId || this.moveCardPieceId;
+    if (pid && map[pid]) return map[pid];
+    const firstKey = Object.keys(map)[0];
+    return firstKey ? map[firstKey] : [];
+  }
+
+  executeMoveCardSegment(playerId, rawSteps, pieceId = null) {
     const cur = this.getCurrentPlayer();
     if (!cur || cur.id !== playerId) return { error: '还没轮到你行动' };
     if (this.phase !== 'MOVE_CARD_STEP' || this.moveCardRemaining <= 0) return { error: '当前不在移动卡分段行进阶段' };
@@ -743,34 +780,43 @@ export class GameRoom {
       return { error: `分段步数必须在 1~${this.moveCardRemaining} 之间` };
     }
 
-    const piece = cur.pieces.find(x => x.id === this.moveCardPieceId);
-    if (!piece || piece.zone === 'hangar' || piece.zone === 'finished') {
+    const chosenId = pieceId || this.moveCardPieceId;
+    let piece = cur.pieces.find(x => x.id === chosenId && x.zone !== 'hangar' && x.zone !== 'finished');
+    if (!piece) {
+      piece = cur.pieces.find(x => x.zone !== 'hangar' && x.zone !== 'finished');
+    }
+    if (!piece) {
       this.moveCardRemaining = 0;
       this.moveCardPieceId = null;
-      this.finishTurnStep();
+      this.finishTurnStep(1400);
       return { ok: true };
     }
 
+    this.moveCardPieceId = piece.id;
     const res = this.executeMove(playerId, piece.id, true, steps);
     if (res.error) return res;
     if (this.phase === 'FINISHED') return { ok: true };
 
     this.moveCardRemaining -= steps;
 
-    // Must use all 11 steps unless piece reached Finish or no legal segment exists!
-    const nextLegal = this.getMoveCardLegalSteps(cur);
-    if (this.moveCardRemaining <= 0 || piece.zone === 'finished' || nextLegal.length === 0) {
-      const doneMsg = piece.zone === 'finished'
-        ? `🏁 【${cur.name}】通过移动卡抵达终点，移动卡结算完成！`
-        : `✅ 【${cur.name}】移动卡 11 步全部支配完毕！`;
-      this.addLog(doneMsg, '#38bdf8');
+    // Check remaining legal moves across ALL own on-board pieces!
+    const nextMap = this.getMoveCardLegalMap(cur);
+    const nextKeys = Object.keys(nextMap);
+    if (this.moveCardRemaining <= 0 || nextKeys.length === 0) {
+      this.addLog(`✅ 【${cur.name}】移动卡 11 步全部支配完毕！`, '#38bdf8');
       this.moveCardRemaining = 0;
       this.moveCardPieceId = null;
-      this.finishTurnStep();
+      this.finishTurnStep(1500);
       return { ok: true, remaining: 0 };
     }
 
-    this.addLog(`⚡ 【${cur.name}】移动卡剩余 ${this.moveCardRemaining} 步，可继续分段行进！`, '#7dd3fc');
+    // If current piece reached Finish (or has no legal move), auto-switch focus to another own on-board piece!
+    if (!nextMap[this.moveCardPieceId]) {
+      this.moveCardPieceId = nextKeys[0];
+    }
+
+    this.addLog(`⚡ 【${cur.name}】移动卡剩余 ${this.moveCardRemaining} 步，可继续分段或切换其他己方战机！`, '#7dd3fc');
+    this._delayAI(1500);
     this.sync();
     return { ok: true, remaining: this.moveCardRemaining };
   }
@@ -899,8 +945,22 @@ export class GameRoom {
     return { ok: true };
   }
 
-  finishTurnStep() {
+  finishTurnStep(holdMs = 1500) {
     if (this.phase === 'FINISHED') return;
+    if (this.pacing && holdMs > 0) {
+      // Strictly wait for current player's dice/move animation & voice to finish before passing turn!
+      this.phase = 'TURN_HOLD';
+      this.phaseDeadline = null;
+      this.pendingAdvanceAt = Date.now() + holdMs;
+      this.sync();
+      return;
+    }
+    this._completeTurnStep();
+  }
+
+  _completeTurnStep() {
+    if (this.phase === 'FINISHED') return;
+    this.pendingAdvanceAt = 0;
     if (this.extraRollEarned) {
       this.beginTurn(true);
       return;
@@ -983,6 +1043,7 @@ export class GameRoom {
     };
     this.phase = 'IMMUNE_WINDOW';
     this.phaseDeadline = this.pendingCardPlay.expiresAt;
+    this._delayAI(1400); // AI waits at least 1.4s before reacting to immune window!
     this.sync();
     return { ok: true };
   }
@@ -990,13 +1051,15 @@ export class GameRoom {
   validateCardParams(player, cardId, params) {
     switch (cardId) {
       case 'move': {
-        const pc = player.pieces.find(x => x.id === params.pieceId);
-        if (!pc || pc.zone === 'hangar' || pc.zone === 'finished') return { error: '请选择己方场上 1 颗棋子' };
         let anyLegal = false;
-        for (let s = 1; s <= 11; s++) {
-          if (this.simulatePieceMove(pc, s, true)) { anyLegal = true; break; }
+        for (const pc of player.pieces) {
+          if (pc.zone === 'hangar' || pc.zone === 'finished') continue;
+          for (let s = 1; s <= 11; s++) {
+            if (this.simulatePieceMove(pc, s, true)) { anyLegal = true; break; }
+          }
+          if (anyLegal) break;
         }
-        if (!anyLegal) return { error: '该战机目前没有合法的移动步数' };
+        if (!anyLegal) return { error: '你场上目前没有可移动的战机' };
         return { ok: true };
       }
       case 'wheel':
@@ -1126,18 +1189,21 @@ export class GameRoom {
     const { cardId, params } = play;
 
     if (cardId === 'move') {
-      // Enter segmented 11-step MOVE_CARD_STEP phase (must use all 11 steps, can split to chain jumps/shortcuts, NO bombing!)
+      // Enter segmented 11-step MOVE_CARD_STEP phase (any own on-board pieces, split freely until 11 spent, NO bombing!)
       this.phase = 'MOVE_CARD_STEP';
       this.moveCardRemaining = 11;
-      this.moveCardPieceId = params.pieceId;
+      const defaultPc = (params.pieceId && actor.pieces.find(x => x.id === params.pieceId && x.zone !== 'hangar' && x.zone !== 'finished'))
+        || actor.pieces.find(x => x.zone !== 'hangar' && x.zone !== 'finished');
+      this.moveCardPieceId = defaultPc ? defaultPc.id : null;
       this.phaseDeadline = null;
-      this.addLog(`⚡ 【${actor.name}】的【移动卡】生效！共 11 步可分段行进（全程免炸，可触发同色跳格与直飞）！`, '#38bdf8');
+      this.addLog(`⚡ 【${actor.name}】的【移动卡】生效！共 11 步可分段分配给己方任意场上战机（全程免炸）！`, '#38bdf8');
       this.emitEvent('BROADCAST', {
         title: `⚡ 【${actor.name}】开启 11 步分段移动！`,
-        subtitle: '可自由分段行进触发同色跳格/直飞，须走完 11 步（全程免炸）',
+        subtitle: '可分段并随时切换己方不同战机，须走完 11 步（全程免炸）',
         color: '#38bdf8',
         img: 'card_move'
       });
+      this._delayAI(1800);
       this.sync();
       return;
     }
@@ -1301,6 +1367,7 @@ export class GameRoom {
     if (!p || !text || !text.trim()) return;
     const clean = text.trim().slice(0, 80);
     this.addLog(`💬 【${p.name}】说：“${clean}”`, '#e2e8f0');
+    this.emitEvent('CHAT', { seat: p.seat, playerName: p.name, text: clean });
     this.sync();
   }
 
@@ -1342,7 +1409,15 @@ export class GameRoom {
     if (this.phase === 'PAUSED_VFX' && this.pauseState && now >= this.pauseState.resumeAt) {
       this.phase = this.pauseState.resumePhase;
       this.pauseState = null;
+      if (this.phase === 'TURN_HOLD') this.pendingAdvanceAt = Math.max(this.pendingAdvanceAt, now + 900);
+      this._delayAI(1200);
       changed = true;
+    }
+
+    // 3b. Complete sequential TURN_HOLD handoff once current player's animation & voice finish!
+    if (this.phase === 'TURN_HOLD' && this.pendingAdvanceAt && now >= this.pendingAdvanceAt) {
+      this._completeTurnStep();
+      return;
     }
 
     // 4. Phase Deadlines (10s SKILL_ASK, 5s IMMUNE_WINDOW, 15s WHEEL_CHOOSE)
@@ -1409,6 +1484,7 @@ export class GameRoom {
       pendingSteps: this.pendingSteps,
       moveCardRemaining: this.moveCardRemaining,
       moveCardPieceId: this.moveCardPieceId,
+      moveCardLegalMap: (viewer && cur && viewer.id === cur.id && this.phase === 'MOVE_CARD_STEP') ? this.getMoveCardLegalMap(cur) : {},
       moveCardLegalSteps: (viewer && cur && viewer.id === cur.id && this.phase === 'MOVE_CARD_STEP') ? this.getMoveCardLegalSteps(cur) : [],
       lastMoveTrail: this.lastMoveTrail,
       extraRollEarned: this.extraRollEarned,
