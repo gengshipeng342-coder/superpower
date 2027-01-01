@@ -637,13 +637,18 @@ export class GameRoom {
     const prevPos = clonePosition(piece);
     piece.lastPos = prevPos;
 
-    // Apply destination + record visible multi-hop trail for client animation
+    // Apply destination + record visible multi-hop trail for client animation & SFX
     Object.assign(piece, sim.finalPos);
     this.lastMoveTrail = {
       seq: ++this.eventSeq,
       pieceId: piece.id,
       seat: piece.seat,
       slot: piece.slot,
+      playerName: cur.name,
+      action: sim.action,
+      jumped: Boolean(sim.jumped),
+      shortcut: Boolean(sim.shortcut),
+      finished: piece.zone === 'finished',
       waypoints: [prevPos, ...(sim.waypoints || [sim.finalPos])]
     };
 

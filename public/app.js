@@ -6,6 +6,7 @@ import {
 import { BoardRenderer } from './boardRenderer.js';
 import { GameRoom } from './engine/gameEngine.js';
 import { stepAIBots } from './engine/aiBot.js';
+import { sound } from './soundEngine.js';
 
 const boardRenderer = new BoardRenderer();
 
@@ -32,6 +33,9 @@ const ui = {
   joinCodeInput: '',
   gameState: null,
   lastEventSeq: 0,
+  lastSoundTrailSeq: 0,
+  lastBombDefId: null,
+  lastTickSec: null,
   latestBroadcastText: '欢迎来到超能力飞行棋 · 支持单机离线AI与真人联机！',
 
   inspectCardUid: null,
@@ -70,6 +74,8 @@ function startOfflineSoloMatch(totalPlayers = 4) {
   ui.mode = 'offline';
   ui.myPlayerId = 'local_human';
   ui.lastEventSeq = 0;
+  ui.lastSoundTrailSeq = 0;
+  ui.lastBombDefId = null;
 
   const room = new GameRoom('单机', (rm) => {
     handleStateUpdate(rm.getStateForPlayer(ui.myPlayerId));
@@ -196,31 +202,106 @@ function dispatchAction(payload) {
 // ==================== STATE SYNC & CINEMATIC TRIGGERS ====================
 function handleStateUpdate(st) {
   if (st && st.serverTime) ui.clockOffset = st.serverTime - Date.now();
+  const prevPhase = ui.gameState?.phase;
+  const prevTurnId = ui.gameState?.currentPlayerId;
   ui.gameState = st;
 
   // Only clear card modal / target picker when turn leaves us or we've moved past the pre-roll phase!
-  // Do NOT wipe open modal when SKILL_ASK transitions to ROLL_WAIT/ROLL_CHOICE so player never loses taps!
   const canStillUseSkill = st.currentPlayerId === ui.myPlayerId && (st.phase === 'SKILL_ASK' || st.phase === 'ROLL_WAIT' || st.phase === 'ROLL_CHOICE');
   if (!canStillUseSkill) {
     if (ui.targetMode) ui.targetMode = null;
     if (ui.inspectCardUid) ui.inspectCardUid = null;
   }
 
+  // 1. Movement SFX & voice cues (takeoff / step / same-color jump / direct shortcut / finish!)
+  let spokeEvent = false;
+  if (st.lastMoveTrail && st.lastMoveTrail.seq > ui.lastSoundTrailSeq) {
+    ui.lastSoundTrailSeq = st.lastMoveTrail.seq;
+    const tr = st.lastMoveTrail;
+    if (tr.finished) {
+      sound.playFinish();
+      sound.speak(`恭喜${tr.playerName}，一架战机抵达终点！`, true);
+      spokeEvent = true;
+    } else if (tr.shortcut) {
+      sound.playShortcut();
+      sound.speak(`${tr.playerName}飞跃直飞航线！`, false);
+      spokeEvent = true;
+    } else if (tr.jumped) {
+      sound.playJump();
+      sound.speak('同色跳格！', false);
+      spokeEvent = true;
+    } else if (tr.action === 'takeoff') {
+      sound.playTakeoff();
+      sound.speak(`${tr.playerName}战机起飞！`, false);
+      spokeEvent = true;
+    } else {
+      sound.playStep();
+    }
+  }
+
+  // 2. Private 5s Bomb Defense alert (SFX only — NEVER voice so nobody nearby hears your Reflect card!)
+  if (st.myBombDefense && st.myBombDefense.id !== ui.lastBombDefId) {
+    ui.lastBombDefId = st.myBombDefense.id;
+    sound.playSecretAlert();
+  }
+
+  // 3. Global Broadcast, Dice, Wheel, Bomb, Pause, Emote SFX + Chinese Voice!
   if (st.latestEvent && st.latestEvent.seq > ui.lastEventSeq) {
     ui.lastEventSeq = st.latestEvent.seq;
     const ev = st.latestEvent;
     if (ev.type === 'BROADCAST') {
       showBigBroadcast(ev.title, ev.subtitle, ev.color || '#38bdf8', ev.img || '');
+      const tStr = String(ev.title || '');
+      if (tStr.includes('冠军')) {
+        sound.playVictory();
+        sound.speak(tStr, true);
+      } else if (tStr.includes('正式开战')) {
+        sound.playGameStart();
+        sound.speak('全员准备就绪，星际超能力飞行棋，正式开战！', true);
+      } else if (tStr.includes('免疫') || tStr.includes('套娃')) {
+        sound.playImmuneAlarm();
+        sound.speak(tStr, true);
+      } else {
+        sound.playSkillCast();
+        sound.speak(tStr, true);
+      }
+      spokeEvent = true;
     } else if (ev.type === 'DICE_ROLLED') {
       playFullDiceAnimation(ev.playerName, ev.value, ev.extraRoll);
+      spokeEvent = true;
     } else if (ev.type === 'WHEEL_SPUN') {
       playFullWheelAnimation(ev.playerName, ev.sectorIdx, ev.value, ev.playerId === ui.myPlayerId);
+      spokeEvent = true;
     } else if (ev.type === 'BOMB_HIT') {
       showBigBroadcast(`💥 轰炸击落！`, `【${ev.attackerName}】击落了【${ev.victimName}】的战机！`, '#fb7185');
+      sound.playBomb();
+      sound.speak(`轰炸击落！${ev.attackerName}击落了${ev.victimName}的战机！`, true);
+      spokeEvent = true;
     } else if (ev.type === 'EMOTE') {
       showBigBroadcast(`💬 【${ev.playerName}】`, ev.emote, FACTION_META[ev.seat]?.main || '#38bdf8');
+      sound.playEmote();
+      sound.speak(`${ev.playerName}说，${ev.emote}`, false);
+      spokeEvent = true;
     } else if (ev.type === 'TACTICAL_PAUSE') {
       showBigBroadcast(ev.title, ev.subtitle, ev.color || '#fb7185', ev.img || '');
+      sound.playReflectPause();
+      sound.speak(`${ev.title} ${ev.subtitle}`, true);
+      spokeEvent = true;
+    }
+  }
+
+  // 4. Gentle turn-start voice reminder when it newly becomes MY turn (if nothing else just spoke)
+  const newlyMyTurn = st.currentPlayerId === ui.myPlayerId && (prevTurnId !== ui.myPlayerId || prevPhase !== st.phase);
+  if (newlyMyTurn && !spokeEvent) {
+    if (st.phase === 'SKILL_ASK') {
+      sound.playClick();
+      sound.speak('轮到你了，是否使用技能？', false);
+    } else if (st.phase === 'ROLL_WAIT' && prevPhase !== 'SKILL_ASK') {
+      sound.playClick();
+      sound.speak('轮到你掷骰子', false);
+    } else if (st.phase === 'ROLL_CHOICE') {
+      sound.playClick();
+      sound.speak('请选择掷骰子或启动转盘', false);
     }
   }
 
@@ -281,7 +362,10 @@ function playFullDiceAnimation(playerName, finalVal, extraRoll) {
   const delays = [55, 60, 65, 70, 80, 95, 115, 145, 185];
   function step() {
     if (tick < delays.length) {
+      sound.playDiceTick();
       const face = ((tick * 2 + Math.floor(Math.random() * 5)) % 6) + 1;
+      sound.playDiceLand(finalVal);
+      sound.speak(`${playerName}掷出了${finalVal}点${extraRoll ? '，奖励连续再掷一次！' : ''}`, true);
       modal.innerHTML = `
         <div class="hud-panel" style="border-radius:26px;padding:24px 30px;max-width:340px;width:100%;border:2px solid #38bdf8;text-align:center;">
           <div style="font-size:12px;font-weight:900;letter-spacing:0.2em;color:#7dd3fc;margin-bottom:10px;">🎲 全息骰子高速翻滚中...</div>
@@ -291,6 +375,8 @@ function playFullDiceAnimation(playerName, finalVal, extraRoll) {
       tick++;
       diceStepTimer = setTimeout(step, delays[tick - 1]);
     } else {
+      sound.playDiceLand(finalVal);
+      sound.speak(`${playerName}掷出了${finalVal}点${extraRoll ? '，奖励连续再掷一次！' : ''}`, true);
       modal.innerHTML = `
         <div class="hud-panel" style="border-radius:26px;padding:24px 30px;max-width:360px;width:100%;border:2px solid ${finalVal === 6 ? '#facc15' : '#38bdf8'};box-shadow:0 0 60px ${finalVal === 6 ? 'rgba(250,204,21,0.55)' : 'rgba(56,189,248,0.55)'};text-align:center;">
           <div style="font-size:12px;font-weight:900;letter-spacing:0.18em;color:${finalVal === 6 ? '#fde047' : '#7dd3fc'};margin-bottom:6px;">${finalVal === 6 ? '🔥 掷出 6 点 · 奖励连续再掷！' : '✨ 落点锁定 · 全员同步'}</div>
@@ -319,6 +405,8 @@ function playFullWheelAnimation(playerName, targetIdx, resultVal, isMe) {
   modal.classList.remove('hidden');
 
   showBigBroadcast(`🎡 【${playerName}】发动【转盘技能卡】！`, '高收益 8 扇区量子转盘启动，全员实时观战！', '#f59e0b', 'card_wheel');
+  sound.playSkillCast();
+  sound.speak(`${playerName}启动量子转盘！`, true);
 
   modal.innerHTML = `
     <div class="hud-panel" style="border-radius:22px;padding:16px 20px;max-width:440px;width:92vw;max-height:92dvh;overflow-y:auto;border:2px solid #f59e0b;box-shadow:0 0 60px rgba(245,158,11,0.4);text-align:center;">
@@ -364,7 +452,7 @@ function playFullWheelAnimation(playerName, targetIdx, resultVal, isMe) {
     const norm = ((360 - (ui.wheelAnimAngle % 360)) + 360) % 360;
     const passIdx = Math.floor(norm / 45) % 8;
     const peg = Math.floor(ui.wheelAnimAngle / 45);
-    if (peg !== lastPeg) { lastPeg = peg; kick = -25; } else { kick *= 0.82; }
+    if (peg !== lastPeg) { lastPeg = peg; kick = -25; sound.playWheelPeg(); } else { kick *= 0.82; }
 
     const svgEl = document.getElementById('liveWheelSvg');
     const ptrEl = document.getElementById('liveWheelPtr');
@@ -378,6 +466,8 @@ function playFullWheelAnimation(playerName, targetIdx, resultVal, isMe) {
     } else {
       ui.wheelAnimating = false;
       const winText = resultVal === 'choose' ? '任意自选 1~6 点' : `${resultVal} 点`;
+      sound.playWheelWin();
+      sound.speak(`${playerName}转盘停在${resultVal === 'choose' ? '任意自选一到六点' : `${resultVal}点`}！`, true);
       showBigBroadcast(`🎡 【${playerName}】转盘停在【${winText}】！`, resultVal === 'choose' ? '正在精准选择 1~6 点步数！' : `立即选择战机前进 ${resultVal} 步！`, '#facc15', 'card_wheel');
       if (resultVal === 'choose' && isMe) {
         const box = document.getElementById('liveWheelChooseBox');
@@ -483,9 +573,12 @@ function renderLanding() {
     <div class="center-wrap">
       <div class="lobby-grid">
         <div class="hud-panel landing-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <span style="font-size:14px;font-weight:900;color:#7dd3fc;">🎖️ 指挥官形象与代号</span>
-            <button class="btn btn-dark btn-sm" onclick="window.__toggleServerConfig()">⚙️ 服务器设置</button>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-dark btn-sm js-audio-btn" onclick="window.__toggleAudio()">${sound.getModeLabel()}</button>
+              <button class="btn btn-dark btn-sm" onclick="window.__toggleServerConfig()">⚙️ 服务器设置</button>
+            </div>
           </div>
 
           ${ui.showServerConfig ? `
@@ -966,6 +1059,7 @@ function renderBattle(st) {
         <div class="hud-panel header-left">
           <span style="width:7px;height:7px;border-radius:50%;background:#34d399;flex-shrink:0;"></span>
           <strong style="color:#bae6fd;font-size:11.5px;">${ui.mode === 'offline' ? '单机' : '#' + st.roomCode}·第${st.round}轮</strong>
+          <button class="btn btn-dark btn-sm js-audio-btn" onclick="window.__toggleAudio()">${sound.getModeLabel()}</button>
           <button class="btn btn-dark btn-sm" onclick="window.__openCodex()">📖图鉴</button>
           <button class="btn btn-dark btn-sm" onclick="window.__toggleMobileChat()">💬战报</button>
           <button class="btn btn-dark btn-sm" onclick="window.__returnLobby()">退出</button>
@@ -1189,16 +1283,21 @@ window.__playAgain = () => {
   if (ui.mode === 'offline') { dispatchAction({ type: 'START_GAME' }); return; }
   dispatchAction({ type: 'RETURN_LOBBY' }); setTimeout(() => dispatchAction({ type: 'START_GAME' }), 150);
 };
-window.__skipSkill = () => { ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'SKIP_SKILL' }); };
-window.__moveCardStep = (steps) => { dispatchAction({ type: 'MOVE_CARD_STEP', steps }); };
-window.__pickPrepCard = (cardId) => { ui.prepFocusCardId = cardId; render(); };
-window.__confirmPrepReady = () => { dispatchAction({ type: 'CONFIRM_PREP_READY' }); };
-window.__rollDice = () => { ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'ROLL_DICE' }); };
-window.__useWheel = () => { ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'USE_WHEEL' }); };
-window.__chooseWheelVal = (n) => { document.getElementById('wheelModal')?.classList.add('hidden'); dispatchAction({ type: 'WHEEL_CHOOSE', value: n }); };
-window.__clickHandCard = (uid) => { ui.inspectCardUid = (ui.inspectCardUid === uid) ? null : uid; ui.targetMode = null; render(); };
-window.__cancelInspect = () => { ui.inspectCardUid = null; render(); };
+window.__toggleAudio = () => {
+  sound.cycleMode();
+  document.querySelectorAll('.js-audio-btn').forEach(b => { b.textContent = sound.getModeLabel(); });
+};
+window.__skipSkill = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'SKIP_SKILL' }); };
+window.__moveCardStep = (steps) => { sound.playClick(); dispatchAction({ type: 'MOVE_CARD_STEP', steps }); };
+window.__pickPrepCard = (cardId) => { sound.playCardSelect(); ui.prepFocusCardId = cardId; render(); };
+window.__confirmPrepReady = () => { sound.playPrepReady(); dispatchAction({ type: 'CONFIRM_PREP_READY' }); };
+window.__rollDice = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'ROLL_DICE' }); };
+window.__useWheel = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'USE_WHEEL' }); };
+window.__chooseWheelVal = (n) => { sound.playClick(); document.getElementById('wheelModal')?.classList.add('hidden'); dispatchAction({ type: 'WHEEL_CHOOSE', value: n }); };
+window.__clickHandCard = (uid) => { sound.playCardSelect(); ui.inspectCardUid = (ui.inspectCardUid === uid) ? null : uid; ui.targetMode = null; render(); };
+window.__cancelInspect = () => { sound.playClick(); ui.inspectCardUid = null; render(); };
 window.__confirmCard = (cardUid, cardId) => {
+  sound.playClick();
   ui.inspectCardUid = null;
   if (cardId === 'wheel') { dispatchAction({ type: 'PLAY_CARD', cardUid, params: {} }); return; }
   ui.targetMode = { cardUid, cardId, chosenIds: [], stepCount: 6, targetSeat: null, dispelType: null, targetAllianceId: null };
@@ -1236,10 +1335,21 @@ window.__pickCodex = (id) => { ui.codexCardId = id; renderCodexModal(); };
 
 // Lightweight in-place countdown updater: NEVER rebuilds DOM so tablet/phone taps NEVER get dropped!
 setInterval(() => {
+  let minUrgent = null;
   document.querySelectorAll('.js-countdown').forEach(el => {
     const dl = Number(el.getAttribute('data-deadline'));
-    if (dl) el.textContent = String(secLeft(dl));
+    if (dl) {
+      const s = secLeft(dl);
+      el.textContent = String(s);
+      if (s >= 1 && s <= 3 && (minUrgent === null || s < minUrgent)) minUrgent = s;
+    }
   });
+  if (minUrgent !== null && minUrgent !== ui.lastTickSec) {
+    ui.lastTickSec = minUrgent;
+    sound.playCountdownTick(minUrgent <= 2);
+  } else if (minUrgent === null) {
+    ui.lastTickSec = null;
+  }
   document.querySelectorAll('.js-ally-cd').forEach(el => {
     const ex = Number(el.getAttribute('data-expires'));
     if (!ex) return;
