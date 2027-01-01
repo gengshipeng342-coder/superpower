@@ -300,9 +300,9 @@ function playFullWheelAnimation(playerName, targetIdx, resultVal, isMe) {
   showBigBroadcast(`🎡 【${playerName}】发动【转盘技能卡】！`, '高收益 8 扇区量子转盘启动，全员实时观战！', '#f59e0b', 'card_wheel');
 
   modal.innerHTML = `
-    <div class="hud-panel" style="border-radius:26px;padding:22px;max-width:440px;width:100%;border:2px solid #f59e0b;box-shadow:0 0 60px rgba(245,158,11,0.4);text-align:center;">
-      <div style="display:inline-block;padding:4px 12px;border-radius:99px;background:rgba(245,158,11,0.2);border:1px solid rgba(250,204,21,0.6);color:#fde047;font-size:12px;font-weight:900;margin-bottom:8px;">🎡 【${escapeHtml(playerName)}】使用转盘技能卡</div>
-      <div style="position:relative;width:246px;height:246px;margin:10px auto;">
+    <div class="hud-panel" style="border-radius:22px;padding:16px 20px;max-width:440px;width:92vw;max-height:92dvh;overflow-y:auto;border:2px solid #f59e0b;box-shadow:0 0 60px rgba(245,158,11,0.4);text-align:center;">
+      <div style="display:inline-block;padding:3px 12px;border-radius:99px;background:rgba(245,158,11,0.2);border:1px solid rgba(250,204,21,0.6);color:#fde047;font-size:12px;font-weight:900;margin-bottom:6px;">🎡 【${escapeHtml(playerName)}】使用转盘技能卡</div>
+      <div style="position:relative;width:min(230px,52dvh);height:min(230px,52dvh);margin:8px auto;">
         <div id="liveWheelPtr" style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);transform-origin:top center;z-index:20;display:flex;flex-direction:column;align-items:center;">
           <div style="width:14px;height:14px;border-radius:50%;background:#fde047;border:2px solid #0f172a;"></div>
           <div style="width:0;height:0;margin-top:-3px;border-left:12px solid transparent;border-right:12px solid transparent;border-top:22px solid #facc15;filter:drop-shadow(0 0 10px #facc15);"></div>
@@ -404,48 +404,50 @@ function renderCardDetailPanel(cardId, cardUid, canUseNow) {
   const card = CARD_DEFS[cardId];
   if (!card) return '';
   return `
-    <div class="card-detail-overlay hud-panel" style="border-color:${card.color};box-shadow:0 0 42px ${card.color}55,0 18px 44px rgba(0,0,0,0.9);">
-      <div class="detail-grid">
-        <div style="display:flex;flex-direction:column;justify-content:space-between;background:rgba(2,6,23,0.72);border-radius:12px;padding:10px;border:1px solid rgba(255,255,255,0.1);">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <span style="padding:2px 7px;border-radius:6px;font-size:10.5px;font-weight:900;background:${card.color}28;color:${card.color};border:1px solid ${card.color}77;">${card.type} · ${card.rarity}</span>
-              <span style="font-size:11px;font-weight:800;color:#cbd5e1;">牌库 ×${card.qty}</span>
-            </div>
-            <div style="position:relative;height:96px;border-radius:9px;overflow:hidden;border:1px solid rgba(255,255,255,0.2);margin-bottom:8px;">
-              <img src="./assets/${card.img}.jpg" style="width:100%;height:100%;object-fit:cover;"/>
-              <div style="position:absolute;inset:auto 0 0 0;background:linear-gradient(to top,#020617,transparent);padding:5px 8px;">
-                <div style="font-size:15px;font-weight:900;color:#fff;">${card.name}</div>
+    <div class="modal-backdrop" onclick="if(event.target===this)window.__cancelInspect()">
+      <div class="card-detail-modal hud-panel" style="border-color:${card.color};box-shadow:0 0 42px ${card.color}66,0 18px 44px rgba(0,0,0,0.92);">
+        <div class="detail-grid">
+          <div style="display:flex;flex-direction:column;justify-content:space-between;background:rgba(2,6,23,0.75);border-radius:12px;padding:10px;border:1px solid rgba(255,255,255,0.1);">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="padding:2px 7px;border-radius:6px;font-size:10.5px;font-weight:900;background:${card.color}28;color:${card.color};border:1px solid ${card.color}77;">${card.type} · ${card.rarity}</span>
+                <span style="font-size:11px;font-weight:800;color:#cbd5e1;">牌库 ×${card.qty}</span>
               </div>
-            </div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            ${canUseNow ? `
-              <div style="font-size:11px;text-align:center;font-weight:800;color:#fde047;">二次确认 · 确认使用或反悔重选</div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-                <button class="btn btn-dark btn-sm" onclick="window.__cancelInspect()">反悔重选</button>
-                <button class="btn btn-sm" style="background:${card.color};color:#020617;" onclick="window.__confirmCard('${cardUid}','${cardId}')">⚡ 确认使用</button>
-              </div>
-            ` : `
-              <div style="font-size:11px;text-align:center;color:#94a3b8;">${card.active ? '当前未满足使用时机或条件' : '此卡为被动 / 自动触发卡'}</div>
-              <button class="btn btn-dark btn-sm" onclick="window.__cancelInspect()">关闭详解</button>
-            `}
-          </div>
-        </div>
-        <div style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;text-align:left;">
-          <div>
-            <div style="font-size:12px;font-weight:900;color:${card.color};margin-bottom:6px;">📖 完整技能说明</div>
-            <div style="background:rgba(2,6,23,0.62);border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:7px 9px;font-size:11.5px;margin-bottom:8px;line-height:1.5;">
-              <div><span style="color:#94a3b8;">发动时机：</span><strong style="color:#bae6fd;">${card.timing}</strong></div>
-              <div><span style="color:#94a3b8;">作用目标：</span><strong style="color:#fde68a;">${card.target}</strong></div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:5px;">
-              ${card.bullets.map((b, i) => `
-                <div style="display:flex;align-items:flex-start;gap:6px;font-size:12px;color:#f1f5f9;line-height:1.45;">
-                  <span style="width:16px;height:16px;border-radius:50%;background:${card.color};color:#020617;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;">${i + 1}</span>
-                  <span>${b}</span>
+              <div style="position:relative;height:96px;border-radius:9px;overflow:hidden;border:1px solid rgba(255,255,255,0.2);margin-bottom:8px;">
+                <img src="./assets/${card.img}.jpg" style="width:100%;height:100%;object-fit:cover;"/>
+                <div style="position:absolute;inset:auto 0 0 0;background:linear-gradient(to top,#020617,transparent);padding:5px 8px;">
+                  <div style="font-size:15px;font-weight:900;color:#fff;">${card.name}</div>
                 </div>
-              `).join('')}
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${canUseNow ? `
+                <div style="font-size:11px;text-align:center;font-weight:800;color:#fde047;">二次确认 · 确认使用或反悔重选</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                  <button class="btn btn-dark btn-sm" onclick="window.__cancelInspect()">反悔重选</button>
+                  <button class="btn btn-sm" style="background:${card.color};color:#020617;" onclick="window.__confirmCard('${cardUid}','${cardId}')">⚡ 确认使用</button>
+                </div>
+              ` : `
+                <div style="font-size:11px;text-align:center;color:#94a3b8;">${card.active ? '当前未满足使用时机或条件' : '此卡为被动 / 自动触发卡'}</div>
+                <button class="btn btn-dark btn-sm" onclick="window.__cancelInspect()">关闭详解</button>
+              `}
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;text-align:left;">
+            <div>
+              <div style="font-size:12px;font-weight:900;color:${card.color};margin-bottom:6px;">📖 完整技能说明</div>
+              <div style="background:rgba(2,6,23,0.65);border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:7px 9px;font-size:11.5px;margin-bottom:8px;line-height:1.5;">
+                <div><span style="color:#94a3b8;">发动时机：</span><strong style="color:#bae6fd;">${card.timing}</strong></div>
+                <div><span style="color:#94a3b8;">作用目标：</span><strong style="color:#fde68a;">${card.target}</strong></div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px;">
+                ${card.bullets.map((b, i) => `
+                  <div style="display:flex;align-items:flex-start;gap:6px;font-size:11.5px;color:#f1f5f9;line-height:1.45;">
+                    <span style="width:16px;height:16px;border-radius:50%;background:${card.color};color:#020617;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;">${i + 1}</span>
+                    <span>${b}</span>
+                  </div>
+                `).join('')}
+              </div>
             </div>
           </div>
         </div>
@@ -459,26 +461,26 @@ function renderLanding() {
   return `
     <div class="center-wrap">
       <div class="lobby-grid">
-        <div class="hud-panel" style="border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px;">
+        <div class="hud-panel landing-card">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:15px;font-weight:900;color:#7dd3fc;">🎖️ 指挥官形象与代号</span>
+            <span style="font-size:14px;font-weight:900;color:#7dd3fc;">🎖️ 指挥官形象与代号</span>
             <button class="btn btn-dark btn-sm" onclick="window.__toggleServerConfig()">⚙️ 服务器设置</button>
           </div>
 
           ${ui.showServerConfig ? `
-            <div style="background:rgba(8,47,73,0.65);border:1px solid #38bdf8;border-radius:12px;padding:10px;font-size:12px;">
-              <div style="font-weight:900;color:#bae6fd;margin-bottom:6px;">🌐 联机服务器地址（手机 APK 填云端网址或电脑局域网地址）</div>
+            <div style="background:rgba(8,47,73,0.65);border:1px solid #38bdf8;border-radius:10px;padding:8px;font-size:11.5px;">
+              <div style="font-weight:900;color:#bae6fd;margin-bottom:5px;">🌐 联机服务器地址（手机 APK 填云端网址或电脑局域网地址）</div>
               <div style="display:flex;gap:6px;">
-                <input id="srvUrlInput" class="sci-input" style="font-size:12px;padding:6px 10px;" value="${escapeHtml(ui.serverUrl)}" placeholder="留空自动连当前网站，或填 https://xxx.onrender.com"/>
+                <input id="srvUrlInput" class="sci-input" style="font-size:11.5px;padding:5px 8px;" value="${escapeHtml(ui.serverUrl)}" placeholder="留空自动连当前网站，或填 https://xxx.onrender.com"/>
                 <button class="btn btn-cyan btn-sm" onclick="window.__saveServerUrl()">保存重连</button>
               </div>
             </div>
           ` : ''}
 
-          <div style="display:flex;align-items:center;gap:12px;background:rgba(2,6,23,0.68);padding:10px;border-radius:14px;border:1px solid rgba(56,189,248,0.28);">
-            <img src="./assets/${ui.myAvatar}.jpg" style="width:60px;height:60px;border-radius:12px;object-fit:cover;border:2px solid #38bdf8;"/>
-            <div style="flex:1;">
-              <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">自定义游戏昵称</label>
+          <div class="profile-row">
+            <img src="./assets/${ui.myAvatar}.jpg" class="profile-avatar"/>
+            <div style="flex:1;min-width:0;">
+              <label style="font-size:10.5px;color:#94a3b8;display:block;margin-bottom:3px;">自定义游戏昵称</label>
               <input class="sci-input" value="${escapeHtml(ui.myName)}" maxlength="12" oninput="window.__setName(this.value)" placeholder="输入你的指挥官代号"/>
             </div>
           </div>
@@ -486,25 +488,25 @@ function renderLanding() {
             ${COMMANDERS.map(c => `
               <button class="avatar-item ${ui.myAvatar === c.id ? 'active' : ''}" onclick="window.__setAvatar('${c.id}')">
                 <img src="./assets/${c.id}.jpg"/>
-                <div style="font-size:11px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>
+                <div style="font-size:10.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>
               </button>
             `).join('')}
           </div>
         </div>
 
-        <div class="hud-panel" style="border-radius:20px;padding:20px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-              <span style="font-size:11px;font-weight:900;letter-spacing:0.22em;color:#38bdf8;">SUPERPOWER AEROPLANE CHESS</span>
-              <span style="font-size:11px;padding:2px 8px;border-radius:99px;background:${ui.connected ? 'rgba(16,185,129,0.2)' : 'rgba(245,158,11,0.2)'};color:${ui.connected ? '#6ee7b7' : '#fde68a'};border:1px solid ${ui.connected ? '#34d399' : '#f59e0b'};">${ui.connected ? '● 联机服务器已连接' : '○ 离线单机随时可玩'}</span>
+        <div class="hud-panel landing-card landing-right">
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span style="font-size:10.5px;font-weight:900;letter-spacing:0.18em;color:#38bdf8;">SUPERPOWER AEROPLANE CHESS</span>
+              <span style="font-size:10.5px;padding:2px 8px;border-radius:99px;white-space:nowrap;background:${ui.connected ? 'rgba(16,185,129,0.2)' : 'rgba(245,158,11,0.2)'};color:${ui.connected ? '#6ee7b7' : '#fde68a'};border:1px solid ${ui.connected ? '#34d399' : '#f59e0b'};">${ui.connected ? '● 联机服务器已连接' : '○ 离线单机随时可玩'}</span>
             </div>
-            <h1 style="margin:0 0 10px;font-size:24px;font-weight:900;color:#ffffff;">超能力飞行棋 · 星际舰队</h1>
+            <h1 class="landing-title">超能力飞行棋 · 星际舰队</h1>
 
             <!-- OFFLINE SOLO AI SECTION (Works inside Android APK with ZERO internet/PC!) -->
-            <div style="background:linear-gradient(135deg,rgba(16,185,129,0.16),rgba(6,78,59,0.25));border:1.5px solid rgba(52,211,153,0.55);border-radius:16px;padding:14px;margin-bottom:12px;">
-              <div style="font-size:14px;font-weight:900;color:#6ee7b7;margin-bottom:4px;">🤖 手机离线单机模式（免服务器 · 秒开 10 卡对战）</div>
-              <div style="font-size:11.5px;color:#cbd5e1;margin-bottom:10px;">不需要开电脑、没网也能玩！智能 AI 机器人会自动出超能力卡、掷转盘和轰炸：</div>
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            <div class="offline-box">
+              <div style="font-size:13px;font-weight:900;color:#6ee7b7;margin-bottom:3px;">🤖 手机离线单机模式（免服务器 · 秒开 10 卡对战）</div>
+              <div style="font-size:11px;color:#cbd5e1;margin-bottom:8px;">无需开电脑、断网也能玩！智能 AI 自动出超能力卡、掷转盘与轰炸：</div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
                 <button class="btn btn-green" onclick="window.__startOffline(2)">2人对决 (各8张)</button>
                 <button class="btn btn-green" onclick="window.__startOffline(3)">3人混战 (各6张)</button>
                 <button class="btn btn-gold" onclick="window.__startOffline(4)">4人星际局 (各5张)</button>
@@ -512,29 +514,29 @@ function renderLanding() {
             </div>
 
             <!-- ONLINE MULTIPLAYER SECTION -->
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              <div style="background:rgba(2,6,23,0.62);border:1px solid rgba(56,189,248,0.35);border-radius:14px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div class="online-subbox" style="border-color:rgba(56,189,248,0.35);">
                 <div>
-                  <div style="font-size:14px;font-weight:900;color:#7dd3fc;">🚀 联机创建房间</div>
-                  <div style="font-size:11px;color:#94a3b8;margin-top:3px;">生成 4 位房号约好友同房开黑</div>
+                  <div style="font-size:13px;font-weight:900;color:#7dd3fc;">🚀 联机创建房间</div>
+                  <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">生成 4 位房号约好友开黑</div>
                 </div>
                 <button class="btn btn-cyan" style="width:100%;" ${ui.connected ? '' : 'disabled'} onclick="window.__createRoom()">创建联机房间</button>
               </div>
-              <div style="background:rgba(2,6,23,0.62);border:1px solid rgba(250,204,21,0.35);border-radius:14px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+              <div class="online-subbox" style="border-color:rgba(250,204,21,0.35);">
                 <div>
-                  <div style="font-size:14px;font-weight:900;color:#fde047;">🔑 输入房号加入</div>
-                  <div style="font-size:11px;color:#94a3b8;margin-top:3px;">填好友的 4 位房间号进房</div>
+                  <div style="font-size:13px;font-weight:900;color:#fde047;">🔑 输入房号加入</div>
+                  <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">填好友 4 位房号直接进房</div>
                 </div>
-                <div style="display:flex;gap:6px;">
-                  <input class="sci-input" style="text-align:center;letter-spacing:0.15em;padding:6px;" maxlength="4" value="${escapeHtml(ui.joinCodeInput)}" oninput="window.__setJoinCode(this.value)" placeholder="4位房号"/>
+                <div style="display:flex;gap:5px;">
+                  <input class="sci-input" style="text-align:center;letter-spacing:0.15em;padding:5px;" maxlength="4" value="${escapeHtml(ui.joinCodeInput)}" oninput="window.__setJoinCode(this.value)" placeholder="4位房号"/>
                   <button class="btn btn-gold btn-sm" ${ui.connected ? '' : 'disabled'} onclick="window.__joinRoom()">加入</button>
                 </div>
               </div>
             </div>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid rgba(56,189,248,0.2);">
-            <span style="font-size:11.5px;color:#94a3b8;">共 10 种超能力 · 26 张牌库</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid rgba(56,189,248,0.2);">
+            <span style="font-size:11px;color:#94a3b8;">共 10 种超能力 · 26 张牌库 · 15×15 俯视豪华棋盘</span>
             <button class="btn btn-dark btn-sm" onclick="window.__openCodex()">📖 10张超能力卡图鉴</button>
           </div>
         </div>
@@ -618,42 +620,27 @@ function renderCommanderCard(st, seat) {
     </div>`;
 }
 
-function renderTargetModeBanner(st) {
+function renderTargetModeInner(st) {
   const tm = ui.targetMode; if (!tm) return '';
-  const def = CARD_DEFS[tm.cardId];
   let controls = '';
   if (tm.cardId === 'move') {
-    controls = `<span style="font-size:11.5px;font-weight:900;color:#7dd3fc;">⚡ 【移动卡】点己方1机并选步数：</span><div style="display:flex;gap:3px;flex-wrap:wrap;">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(n => `<button class="btn btn-sm ${tm.stepCount === n ? 'btn-cyan' : 'btn-dark'}" style="padding:3px 7px;" onclick="window.__setMoveSteps(${n})">${n}</button>`).join('')}</div><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认走${tm.stepCount}步</button>`;
+    controls = `<span style="font-size:11px;font-weight:900;color:#7dd3fc;">⚡ 【移动卡】点己方1机并选步数：</span><div style="display:flex;gap:3px;flex-wrap:wrap;">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(n => `<button class="btn btn-sm ${tm.stepCount === n ? 'btn-cyan' : 'btn-dark'}" style="padding:2px 6px;" onclick="window.__setMoveSteps(${n})">${n}</button>`).join('')}</div><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认走${tm.stepCount}步</button>`;
   } else if (tm.cardId === 'swap') {
-    controls = `<span style="font-size:11.5px;font-weight:900;color:#e879f9;">🌀 【替换卡】点主赛道外圈 2 机（已选 ${tm.chosenIds.length}/2）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 2 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认互换</button>`;
+    controls = `<span style="font-size:11px;font-weight:900;color:#e879f9;">🌀 【替换卡】点外圈 2 机（${tm.chosenIds.length}/2）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 2 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认互换</button>`;
   } else if (tm.cardId === 'rewind') {
-    controls = `<span style="font-size:11.5px;font-weight:900;color:#5eead4;">⏳ 【时光倒流】点 1~3 机回上次位置（已选 ${tm.chosenIds.length}/3）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length >= 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认倒流</button>`;
+    controls = `<span style="font-size:11px;font-weight:900;color:#5eead4;">⏳ 【时光倒流】点 1~3 机（${tm.chosenIds.length}/3）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length >= 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认倒流</button>`;
   } else if (tm.cardId === 'titan') {
-    controls = `<span style="font-size:11.5px;font-weight:900;color:#fde047;">👑 【替身卡】点己方 1 机永久无敌（${tm.chosenIds.length}/1）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认进化</button>`;
+    controls = `<span style="font-size:11px;font-weight:900;color:#fde047;">👑 【替身卡】点己方 1 机无敌（${tm.chosenIds.length}/1）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认进化</button>`;
   } else if (tm.cardId === 'launch') {
-    controls = `<span style="font-size:11.5px;font-weight:900;color:#67e8f9;">🚀 【出行卡】点基地己方 1 机绑定偶飞（${tm.chosenIds.length}/1）</span><button class="btn btn-cyan btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认绑定</button>`;
+    controls = `<span style="font-size:11px;font-weight:900;color:#67e8f9;">🚀 【出行卡】点基地己方 1 机（${tm.chosenIds.length}/1）</span><button class="btn btn-cyan btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认绑定</button>`;
   } else if (tm.cardId === 'ally') {
     const me = st.players.find(p => p.id === ui.myPlayerId);
     const cands = st.players.filter(p => p.seat !== me.seat && !st.alliances.some(a => (a.a === me.seat && a.b === p.seat) || (a.b === me.seat && a.a === p.seat)));
-    controls = `<span style="font-size:11.5px;font-weight:900;color:#6ee7b7;">🤝 【结盟卡】选结盟15分钟对象：</span>${cands.map(op => `<button class="btn btn-sm ${tm.targetSeat === op.seat ? 'btn-green' : 'btn-dark'}" onclick="window.__pickAllySeat('${op.seat}')">${escapeHtml(op.name)}</button>`).join('')}<button class="btn btn-gold btn-sm" ${tm.targetSeat ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认结盟</button>`;
+    controls = `<span style="font-size:11px;font-weight:900;color:#6ee7b7;">🤝 【结盟卡】选对象：</span>${cands.map(op => `<button class="btn btn-sm ${tm.targetSeat === op.seat ? 'btn-green' : 'btn-dark'}" onclick="window.__pickAllySeat('${op.seat}')">${escapeHtml(op.name)}</button>`).join('')}<button class="btn btn-gold btn-sm" ${tm.targetSeat ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认结盟</button>`;
   } else if (tm.cardId === 'immune') {
-    controls = `<span style="font-size:11.5px;font-weight:900;color:#93c5fd;">🛡️ 【免疫驱散】点敌方替身机或结盟：</span>${st.alliances.map(a => `<button class="btn btn-sm ${tm.targetAllianceId === a.id ? 'btn-cyan' : 'btn-dark'}" onclick="window.__pickDispelAlly('${a.id}')">拆${escapeHtml(a.nameA)}×${escapeHtml(a.nameB)}</button>`).join('')}<button class="btn btn-gold btn-sm" ${(tm.chosenIds.length === 1 || tm.targetAllianceId) ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认驱散</button>`;
+    controls = `<span style="font-size:11px;font-weight:900;color:#93c5fd;">🛡️ 【免疫驱散】点敌方替身或结盟：</span>${st.alliances.map(a => `<button class="btn btn-sm ${tm.targetAllianceId === a.id ? 'btn-cyan' : 'btn-dark'}" onclick="window.__pickDispelAlly('${a.id}')">拆${escapeHtml(a.nameA)}×${escapeHtml(a.nameB)}</button>`).join('')}<button class="btn btn-gold btn-sm" ${(tm.chosenIds.length === 1 || tm.targetAllianceId) ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认驱散</button>`;
   }
-  return `<div style="padding:0 8px 4px;display:flex;justify-content:center;z-index:35;"><div class="hud-panel" style="border-radius:14px;padding:6px 12px;border-color:${def.color};display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;">${controls}<button class="btn btn-dark btn-sm" onclick="window.__cancelTargetMode()">取消</button></div></div>`;
-}
-
-function renderPhasePromptBanner(st) {
-  if (ui.targetMode) return renderTargetModeBanner(st);
-  const isMyTurn = st.currentPlayerId === ui.myPlayerId, curP = st.players.find(p => p.id === st.currentPlayerId), left = secLeft(st.phaseDeadline);
-  if (st.phase === 'SKILL_ASK' && isMyTurn) return `<div style="padding:0 8px 3px;display:flex;justify-content:center;z-index:30;"><div class="hud-panel" style="border-radius:99px;padding:5px 14px;border-color:#facc15;display:flex;flex-wrap:wrap;align-items:center;gap:8px;"><span style="font-size:12px;font-weight:900;color:#fde047;">⚡ 技能询问(${left}s)：点下方手牌使用</span><button class="btn btn-dark btn-sm btn-pill" onclick="window.__skipSkill()">本轮不用</button></div></div>`;
-  if (st.phase === 'ROLL_CHOICE' && isMyTurn) {
-    const me = st.players.find(p => p.id === ui.myPlayerId);
-    return `<div style="padding:0 8px 3px;display:flex;justify-content:center;z-index:30;"><div class="hud-panel" style="border-radius:99px;padding:5px 14px;border-color:#f59e0b;display:flex;flex-wrap:wrap;align-items:center;gap:8px;"><span style="font-size:12px;font-weight:900;color:#fde68a;">🎡 转盘×${me.wheelCharges}：</span><button class="btn btn-cyan btn-sm btn-pill" onclick="window.__rollDice()">🎲 掷骰子</button><button class="btn btn-gold btn-sm btn-pill" onclick="window.__useWheel()">🎡 启动转盘</button></div></div>`;
-  }
-  if (st.phase === 'MOVE_SELECT' && isMyTurn) return `<div style="padding:0 8px 3px;display:flex;justify-content:center;z-index:30;"><div class="hud-panel" style="border-radius:99px;padding:5px 14px;border-color:#38bdf8;font-size:12px;font-weight:900;color:#7dd3fc;">✈️ 点数 ${st.pendingSteps}：点击棋盘上发光的己方战机走棋！</div></div>`;
-  if (st.phase === 'WHEEL_CHOOSE' && isMyTurn) return `<div style="padding:0 8px 3px;display:flex;justify-content:center;z-index:30;"><div class="hud-panel" style="border-radius:99px;padding:5px 12px;border-color:#facc15;display:flex;align-items:center;gap:6px;"><span style="font-size:11.5px;font-weight:900;color:#fde047;">🎯 自选1~6：</span>${[1, 2, 3, 4, 5, 6].map(n => `<button class="btn btn-gold btn-sm" onclick="window.__chooseWheelVal(${n})">${n}</button>`).join('')}</div></div>`;
-  if (!isMyTurn && curP) return `<div style="padding:0 8px 2px;display:flex;justify-content:center;z-index:20;"><div class="hud-panel" style="border-radius:99px;padding:3px 12px;border-color:rgba(148,163,184,0.35);font-size:11px;color:#cbd5e1;">等待 <strong style="color:${FACTION_META[curP.seat].hi};">${escapeHtml(curP.name)}</strong> 行动...</div></div>`;
-  return '';
+  return `${controls}<button class="btn btn-dark btn-sm" onclick="window.__cancelTargetMode()">取消</button>`;
 }
 
 function renderGlobalImmuneOverlay(st) {
@@ -718,112 +705,113 @@ function renderBattle(st) {
   const usableSet = new Set(st.myUsableCardIds || []);
   const canRollNow = isMyTurn && (st.phase === 'ROLL_WAIT' || st.phase === 'ROLL_CHOICE' || st.phase === 'SKILL_ASK');
   const inspectedCard = ui.inspectCardUid ? myHand.find(c => c.uid === ui.inspectCardUid) : null;
+  const curP = st.players.find(p => p.id === st.currentPlayerId);
+  const left = secLeft(st.phaseDeadline);
+
+  // Left-bottom contextual turn guidance box (never overlaps board or top bar!)
+  let phaseBoxHTML = '';
+  if (st.phase === 'SKILL_ASK' && isMyTurn) {
+    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#facc15;"><div style="font-weight:900;color:#fde047;">⚡ 技能询问 (${left}s)</div><div style="color:#e2e8f0;margin-top:2px;">点右侧手牌查看详解并使用，或点「本轮不用」直接掷骰</div></div>`;
+  } else if (st.phase === 'ROLL_CHOICE' && isMyTurn) {
+    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#f59e0b;"><div style="font-weight:900;color:#fde68a;">🎡 转盘次数 ×${me?.wheelCharges || 0}</div><div style="color:#e2e8f0;margin-top:2px;">可在右侧选择「掷骰子」或「量子转盘」</div></div>`;
+  } else if (st.phase === 'MOVE_SELECT' && isMyTurn) {
+    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#38bdf8;"><div style="font-weight:900;color:#7dd3fc;">✈️ 点数 ${st.pendingSteps} · 请走棋</div><div style="color:#e2e8f0;margin-top:2px;">点击棋盘上发光圈高亮的己方战机行动！</div></div>`;
+  } else if (st.phase === 'WHEEL_CHOOSE' && isMyTurn) {
+    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#facc15;"><div style="font-weight:900;color:#fde047;margin-bottom:4px;">🎯 自选 1~6 点：</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">${[1, 2, 3, 4, 5, 6].map(n => `<button class="btn btn-gold btn-sm" onclick="window.__chooseWheelVal(${n})">${n}</button>`).join('')}</div></div>`;
+  } else if (curP) {
+    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:rgba(148,163,184,0.35);"><div style="color:#94a3b8;">当前回合：</div><div style="font-weight:900;color:${FACTION_META[curP.seat].hi};margin-top:2px;">${escapeHtml(curP.name)} 思考中...</div></div>`;
+  }
 
   return `
-    <div class="top-bar">
-      <div class="hud-panel" style="padding:5px 10px;border-radius:10px;font-size:11.5px;display:flex;align-items:center;gap:6px;">
-        <span style="width:7px;height:7px;border-radius:50%;background:#34d399;"></span>
-        <strong style="color:#bae6fd;">${ui.mode === 'offline' ? '单机AI' : '#' + st.roomCode} · 第${st.round}轮</strong>
-        <button class="btn btn-dark btn-sm" style="padding:2px 7px;" onclick="window.__openCodex()">📖图鉴</button>
-        <button class="btn btn-dark btn-sm mobile-chat-btn" style="padding:2px 7px;" onclick="window.__toggleMobileChat()">💬战报</button>
-        ${ui.mode === 'offline' ? `<button class="btn btn-dark btn-sm" style="padding:2px 7px;" onclick="window.__returnLobby()">退出</button>` : ''}
-      </div>
-
-      <div class="hud-panel broadcast-strip">
-        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-          <span style="padding:2px 7px;border-radius:6px;background:#facc15;color:#020617;font-size:10.5px;font-weight:900;flex-shrink:0;">📢播报</span>
-          <span style="font-size:12.5px;font-weight:900;color:#fef08a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ui.latestBroadcastText)}</span>
+    <div class="battle-shell">
+      <!-- ROW 1: COMPACT SINGLE-LINE TOP BAR -->
+      <header class="battle-header">
+        <div class="hud-panel header-left">
+          <span style="width:7px;height:7px;border-radius:50%;background:#34d399;flex-shrink:0;"></span>
+          <strong style="color:#bae6fd;font-size:11.5px;">${ui.mode === 'offline' ? '单机' : '#' + st.roomCode}·第${st.round}轮</strong>
+          <button class="btn btn-dark btn-sm" onclick="window.__openCodex()">📖图鉴</button>
+          <button class="btn btn-dark btn-sm" onclick="window.__toggleMobileChat()">💬战报</button>
+          <button class="btn btn-dark btn-sm" onclick="window.__returnLobby()">退出</button>
         </div>
-        ${st.lastDice ? `<span style="font-size:11.5px;font-weight:900;color:#7dd3fc;flex-shrink:0;">🎲${st.lastDice}点</span>` : ''}
+
+        <div class="hud-panel broadcast-strip">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span style="padding:1px 6px;border-radius:5px;background:#facc15;color:#020617;font-size:10px;font-weight:900;flex-shrink:0;">📢播报</span>
+            <span class="broadcast-text">${escapeHtml(ui.latestBroadcastText)}</span>
+          </div>
+          ${st.lastDice ? `<span style="font-size:11px;font-weight:900;color:#7dd3fc;flex-shrink:0;">🎲${st.lastDice}点</span>` : ''}
+        </div>
+      </header>
+
+      <!-- ROW 2: STRICT 3-COLUMN NON-OVERLAPPING ARENA -->
+      <div class="battle-body">
+        <!-- COL 1: LEFT — ALL PLAYERS + TURN STATUS -->
+        <aside class="col-left">
+          <div class="players-stack">
+            ${st.players.map(p => renderCommanderCard(st, p.seat)).join('')}
+          </div>
+          ${phaseBoxHTML}
+        </aside>
+
+        <!-- COL 2: CENTER — FULL-HEIGHT SQUARE LUXURY BOARD (ZERO CLIPPING!) -->
+        <section class="col-center">
+          ${ui.targetMode ? `<div class="hud-panel target-bar-float" style="border-color:${CARD_DEFS[ui.targetMode.cardId].color};">${renderTargetModeInner(st)}</div>` : ''}
+          <div class="board-box"><canvas id="boardCanvas"></canvas></div>
+        </section>
+
+        <!-- COL 3: RIGHT — 2-COLUMN SUPERPOWER CARDS + RIGHT-THUMB CONTROLS -->
+        <aside class="hud-panel col-right">
+          <div class="right-title">
+            <span>🃏 超能力手牌 (${myHand.length})</span>
+            <span style="font-size:10px;color:#94a3b8;">点牌看详解</span>
+          </div>
+
+          <div class="hand-grid">
+            ${myHand.length === 0
+              ? `<div style="grid-column:span 2;padding:18px 8px;text-align:center;font-size:11.5px;color:#64748b;">本局超能力卡已全部使用完毕</div>`
+              : myHand.map((item) => {
+                  const c = CARD_DEFS[item.cardId];
+                  const isSel = ui.inspectCardUid === item.uid;
+                  const usable = usableSet.has(item.cardId);
+                  return `<div class="sp-card ${isSel ? 'selected' : ''} ${isMyTurn && !usable && c.active ? 'disabled-card' : ''}" style="border-color:${isSel ? '#fde047' : c.color + 'cc'};" onclick="window.__clickHandCard('${item.uid}')">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span style="padding:1px 4px;border-radius:4px;font-size:9px;font-weight:900;background:${c.color}28;color:${c.color};">${c.type}</span>
+                      <span style="font-size:9px;font-weight:800;color:${usable ? '#fde047' : '#94a3b8'};">${usable ? '可用' : (c.active ? '待机' : '被动')}</span>
+                    </div>
+                    <div class="sp-card-art"><img src="./assets/${c.img}.jpg"/></div>
+                    <div style="font-size:11px;font-weight:900;color:#fff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>
+                  </div>`;
+                }).join('')}
+          </div>
+
+          <div class="action-controls">
+            ${st.phase === 'SKILL_ASK' && isMyTurn ? `<button class="btn btn-dark btn-sm" onclick="window.__skipSkill()">本轮不使用技能</button>` : ''}
+            ${me && me.wheelCharges > 0 && canRollNow ? `<button class="btn btn-gold" onclick="window.__useWheel()">🎡 启动量子转盘 (×${me.wheelCharges})</button>` : ''}
+            <button class="btn ${canRollNow ? 'btn-cyan' : 'btn-dark'}" ${canRollNow ? '' : 'disabled'} onclick="window.__rollDice()">🎲 ${canRollNow ? '点击掷骰子' : (st.phase === 'MOVE_SELECT' && isMyTurn ? '请在棋盘点选战机' : '等待对手行动')}</button>
+          </div>
+        </aside>
       </div>
     </div>
 
-    <!-- COMPACT 4-PLAYER BAR FOR PHONE / TABLET -->
-    <div class="mobile-players-bar">
-      ${st.players.map(p => {
-        const f = FACTION_META[p.seat], isTurn = st.currentPlayerId === p.id;
-        return `<div class="hud-panel" style="display:flex;align-items:center;gap:5px;padding:3px 7px;border-radius:10px;border-color:${isTurn ? '#38bdf8' : f.main + '88'};box-shadow:${isTurn ? '0 0 12px rgba(56,189,248,0.55)' : 'none'};flex-shrink:0;">
-          <img src="./assets/${p.avatar}.jpg" style="width:24px;height:24px;border-radius:6px;object-fit:cover;border:1.5px solid ${f.main};"/>
-          <div style="font-size:10px;line-height:1.2;"><div style="font-weight:900;color:#fff;">${escapeHtml(p.name)}${p.id === ui.myPlayerId ? '(我)' : ''}</div><div style="color:${f.hi};">🏁${p.finishedCount}/4 🃏${p.handCount}</div></div>
-        </div>`;
-      }).join('')}
-    </div>
-
+    <!-- SLIDE-OVER CHAT & BATTLE LOG DRAWER -->
     ${ui.showMobileChat ? `
-      <div class="hud-panel chat-panel mobile-chat-sheet">
-        <div style="padding:6px 10px;border-bottom:1px solid rgba(56,189,248,0.22);display:flex;justify-content:space-between;align-items:center;background:rgba(8,47,73,0.8);">
-          <span style="font-size:12px;font-weight:900;color:#7dd3fc;">📡 战报 & 聊天表情</span>
-          <button style="background:none;border:none;color:#cbd5e1;font-size:12px;cursor:pointer;" onclick="window.__toggleMobileChat()">关闭 ✕</button>
+      <div class="hud-panel chat-drawer">
+        <div style="padding:8px 12px;border-bottom:1px solid rgba(56,189,248,0.25);display:flex;justify-content:space-between;align-items:center;background:rgba(8,47,73,0.85);">
+          <span style="font-size:12.5px;font-weight:900;color:#7dd3fc;">📡 完整战报 & 频道聊天</span>
+          <button class="btn btn-dark btn-sm" onclick="window.__toggleMobileChat()">关闭 ✕</button>
         </div>
-        <div class="chat-log">${st.logs.map(l => `<div class="log-item"><span style="color:#64748b;font-size:10px;margin-right:4px;">${l.time}</span><span style="color:${l.color};">${escapeHtml(l.text)}</span></div>`).join('')}</div>
+        <div id="chatLogBox" class="chat-log">${st.logs.map(l => `<div class="log-item"><span style="color:#64748b;font-size:10px;margin-right:4px;">${l.time}</span><span style="color:${l.color};">${escapeHtml(l.text)}</span></div>`).join('')}</div>
         ${ui.showEmotes ? `<div class="emote-grid">${QUICK_EMOTES.map(e => `<button class="emote-btn" onclick="window.__sendEmote('${e}')">${e}</button>`).join('')}</div>` : ''}
-        <div style="padding:6px;border-top:1px solid rgba(56,189,248,0.22);background:rgba(2,6,23,0.92);display:flex;gap:5px;">
-          <button class="btn btn-dark btn-sm" style="padding:4px 7px;" onclick="window.__toggleEmotes()">😎</button>
-          <input id="mobileChatInput" class="sci-input" style="padding:4px 8px;font-size:12px;" placeholder="聊天发言..." onkeydown="if(event.key==='Enter')window.__sendChat('mobileChatInput')"/>
+        <div style="padding:7px;border-top:1px solid rgba(56,189,248,0.25);background:rgba(2,6,23,0.94);display:flex;gap:6px;">
+          <button class="btn btn-dark btn-sm" onclick="window.__toggleEmotes()">😎</button>
+          <input id="mobileChatInput" class="sci-input" style="padding:5px 8px;font-size:12px;" placeholder="聊天发言..." onkeydown="if(event.key==='Enter')window.__sendChat('mobileChatInput')"/>
           <button class="btn btn-cyan btn-sm" onclick="window.__sendChat('mobileChatInput')">发</button>
         </div>
       </div>` : ''}
 
-    ${renderPhasePromptBanner(st)}
-
-    <div class="arena-row">
-      <div class="side-col">
-        ${renderCommanderCard(st, 'green')}
-        ${renderCommanderCard(st, 'yellow')}
-      </div>
-
-      <div class="board-box"><canvas id="boardCanvas"></canvas></div>
-
-      <div class="side-col" style="align-items:flex-end;">
-        ${renderCommanderCard(st, 'blue')}
-        ${ui.showChat ? `
-          <div class="hud-panel chat-panel">
-            <div style="padding:6px 10px;border-bottom:1px solid rgba(56,189,248,0.22);display:flex;justify-content:space-between;align-items:center;background:rgba(8,47,73,0.55);">
-              <span style="font-size:11.5px;font-weight:900;color:#7dd3fc;">📡 战报 & 聊天表情</span>
-              <button style="background:none;border:none;color:#94a3b8;font-size:11px;cursor:pointer;" onclick="window.__toggleChat()">收起 ✕</button>
-            </div>
-            <div id="chatLogBox" class="chat-log">${st.logs.map(l => `<div class="log-item"><span style="color:#64748b;font-size:10px;margin-right:4px;">${l.time}</span><span style="color:${l.color};">${escapeHtml(l.text)}</span></div>`).join('')}</div>
-            ${ui.showEmotes ? `<div class="emote-grid">${QUICK_EMOTES.map(e => `<button class="emote-btn" onclick="window.__sendEmote('${e}')">${e}</button>`).join('')}</div>` : ''}
-            <div style="padding:6px;border-top:1px solid rgba(56,189,248,0.22);background:rgba(2,6,23,0.85);display:flex;gap:5px;">
-              <button class="btn btn-dark btn-sm" style="padding:4px 7px;" onclick="window.__toggleEmotes()">😎</button>
-              <input id="chatInput" class="sci-input" style="padding:4px 8px;font-size:11.5px;" placeholder="聊天发言..." onkeydown="if(event.key==='Enter')window.__sendChat('chatInput')"/>
-              <button class="btn btn-cyan btn-sm" onclick="window.__sendChat('chatInput')">发</button>
-            </div>
-          </div>` : `<button class="btn btn-dark btn-sm" onclick="window.__toggleChat()">💬 战报聊天</button>`}
-        ${renderCommanderCard(st, 'red')}
-      </div>
-    </div>
-
     ${inspectedCard ? renderCardDetailPanel(inspectedCard.cardId, inspectedCard.uid, usableSet.has(inspectedCard.cardId)) : ''}
     ${renderGlobalImmuneOverlay(st)}
     ${renderPrivateBombDefense(st)}
-
-    <!-- BOTTOM NATIVE MOBILE / DESKTOP HAND DOCK -->
-    <div class="bottom-dock">
-      <div class="dock-inner">
-        <div class="mobile-action-row" style="display:flex;align-items:center;gap:8px;">
-          ${st.phase === 'SKILL_ASK' && isMyTurn ? `<button class="btn btn-dark btn-sm" onclick="window.__skipSkill()">本轮不用技能</button>` : ''}
-          ${me && me.wheelCharges > 0 && canRollNow ? `<button class="btn btn-gold btn-sm" onclick="window.__useWheel()">🎡 量子转盘×${me.wheelCharges}</button>` : ''}
-          <button class="btn ${canRollNow ? 'btn-cyan' : 'btn-dark'}" style="padding:8px 18px;font-size:13px;" ${canRollNow ? '' : 'disabled'} onclick="window.__rollDice()">🎲 ${canRollNow ? '点击掷骰子' : '等待行动'}</button>
-        </div>
-
-        <div class="hand-fan">
-          ${myHand.length === 0
-            ? `<div style="padding:14px 20px;font-size:12px;color:#64748b;">本局超能力卡已全部使用完毕</div>`
-            : myHand.map((item, idx) => {
-                const c = CARD_DEFS[item.cardId];
-                const mid = (myHand.length - 1) / 2, off = idx - mid;
-                const rot = off * 2.2, ty = Math.abs(off) * 3;
-                const isSel = ui.inspectCardUid === item.uid, usable = usableSet.has(item.cardId);
-                return `<div class="sp-card ${isSel ? 'selected' : ''} ${isMyTurn && !usable && c.active ? 'disabled-card' : ''}" style="transform:rotate(${rot}deg) translateY(${ty}px);z-index:${10 + idx};border-color:${isSel ? '#38bdf8' : c.color + 'cc'};" onclick="window.__clickHandCard('${item.uid}')">
-                  <div style="display:flex;justify-content:space-between;align-items:center;"><span style="padding:1px 4px;border-radius:4px;font-size:9px;font-weight:900;background:${c.color}28;color:${c.color};">${c.type}</span><span style="font-size:9px;font-weight:800;color:${usable ? '#fde047' : '#94a3b8'};">${usable ? '可用' : (c.active ? '待机' : '被动')}</span></div>
-                  <div class="sp-card-art"><img src="./assets/${c.img}.jpg"/></div>
-                  <div><div style="font-size:11px;font-weight:900;color:#fff;text-align:center;">${c.name}</div><div style="font-size:9px;color:#cbd5e1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.short}</div></div>
-                </div>`;
-              }).join('')}
-        </div>
-      </div>
-    </div>
   `;
 }
 
@@ -853,6 +841,16 @@ function renderCodexModal() {
     </div>`;
 }
 
+function fitBoardSquare() {
+  const center = document.querySelector('.col-center');
+  const box = document.querySelector('.board-box');
+  if (!center || !box) return;
+  const side = Math.max(180, Math.floor(Math.min(center.clientWidth, center.clientHeight) - 2));
+  box.style.width = `${side}px`;
+  box.style.height = `${side}px`;
+}
+window.addEventListener('resize', fitBoardSquare);
+
 // ==================== MASTER RENDER ====================
 function render() {
   const app = document.getElementById('app');
@@ -871,6 +869,7 @@ function render() {
     app.innerHTML = renderVictoryScreen(st);
   } else {
     app.innerHTML = renderBattle(st);
+    fitBoardSquare();
     const canvas = document.getElementById('boardCanvas');
     if (canvas) {
       boardRenderer.attach(canvas);
