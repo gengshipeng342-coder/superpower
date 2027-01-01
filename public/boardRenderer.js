@@ -425,36 +425,83 @@ export class BoardRenderer {
     }
   }
 
-  // ==================== 1. LUXURY SQUARE BOARD FRAME ====================
+  // ==================== 1. LUXURY ORBITAL TITANIUM FRAME + TACTICAL RADAR DECK ====================
   _drawBoardFrame(ctx) {
     ctx.save();
-    rrect(ctx, 6, 6, SIZE - 12, SIZE - 12, 22);
+    // Outer brushed silver-titanium armored bezel (matches AAA orbital command table!)
+    rrect(ctx, 5, 5, SIZE - 10, SIZE - 10, 22);
     const frameGrad = ctx.createLinearGradient(0, 0, SIZE, SIZE);
-    frameGrad.addColorStop(0, '#334155');
-    frameGrad.addColorStop(0.5, '#0f172a');
-    frameGrad.addColorStop(1, '#1e293b');
+    frameGrad.addColorStop(0, '#475569');
+    frameGrad.addColorStop(0.28, '#1e293b');
+    frameGrad.addColorStop(0.52, '#334155');
+    frameGrad.addColorStop(0.78, '#0f172a');
+    frameGrad.addColorStop(1, '#3b4c63');
     ctx.fillStyle = frameGrad;
     ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = 'rgba(186, 220, 255, 0.72)';
+    ctx.lineWidth = 2.4;
     ctx.stroke();
 
-    // Inner bright classic playing surface
+    // Inner recessed trim groove
+    rrect(ctx, 13, 13, SIZE - 26, SIZE - 26, 17);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Inner deep orbital tactical playing surface
     rrect(ctx, PAD - 6, PAD - 6, 13 * CELL + 12, 13 * CELL + 12, 14);
-    const deckGrad = ctx.createRadialGradient(MID, MID, 40, MID, MID, SIZE * 0.56);
-    deckGrad.addColorStop(0, '#172a46');
-    deckGrad.addColorStop(0.68, '#0f1f38');
-    deckGrad.addColorStop(1, '#091325');
+    const deckGrad = ctx.createRadialGradient(MID, MID, 30, MID, MID, SIZE * 0.56);
+    deckGrad.addColorStop(0, '#162d4d');
+    deckGrad.addColorStop(0.58, '#0d1d34');
+    deckGrad.addColorStop(1, '#07101f');
     ctx.fillStyle = deckGrad;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(125,211,252,0.45)';
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Classic light-tinted cross airspace interior (matches reference image's clean inner cross!)
-    ctx.fillStyle = 'rgba(226,232,240,0.08)';
-    rrect(ctx, PAD + 4 * CELL, PAD + 1 * CELL, 5 * CELL, 11 * CELL, 8); ctx.fill();
-    rrect(ctx, PAD + 1 * CELL, PAD + 4 * CELL, 11 * CELL, 5 * CELL, 8); ctx.fill();
+    // Subtle tactical radar rings, concentric range arcs & degree ticks inside the cross!
+    ctx.save();
+    rrect(ctx, PAD - 5, PAD - 5, 13 * CELL + 10, 13 * CELL + 10, 13);
+    ctx.clip();
+
+    // Fine coordinate grid lines
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.065)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 13; i++) {
+      const p = PAD + i * CELL;
+      ctx.beginPath(); ctx.moveTo(p, PAD); ctx.lineTo(p, PAD + 13 * CELL); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(PAD, p); ctx.lineTo(PAD + 13 * CELL, p); ctx.stroke();
+    }
+
+    // Concentric orbital radar rings centered at MID
+    for (const r of [118, 186, 254, 318]) {
+      ctx.strokeStyle = r === 254 ? 'rgba(125, 211, 252, 0.19)' : 'rgba(125, 211, 252, 0.11)';
+      ctx.lineWidth = r === 254 ? 1.4 : 1;
+      ctx.beginPath(); ctx.arc(MID, MID, r, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Radial degree ticks around outer radar ring (254px)
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      const major = i % 6 === 0;
+      ctx.strokeStyle = major ? 'rgba(186, 230, 253, 0.28)' : 'rgba(125, 211, 252, 0.12)';
+      ctx.lineWidth = major ? 1.4 : 0.9;
+      ctx.beginPath();
+      ctx.moveTo(MID + Math.cos(a) * (major ? 243 : 248), MID + Math.sin(a) * (major ? 243 : 248));
+      ctx.lineTo(MID + Math.cos(a) * 254, MID + Math.sin(a) * 254);
+      ctx.stroke();
+    }
+
+    // Subtle 45° diagonal radar hairlines
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(PAD, PAD); ctx.lineTo(SIZE - PAD, SIZE - PAD);
+    ctx.moveTo(SIZE - PAD, PAD); ctx.lineTo(PAD, SIZE - PAD);
+    ctx.stroke();
+
+    ctx.restore();
     ctx.restore();
   }
 

@@ -725,22 +725,22 @@ function renderLobby(st) {
 // ==================== BATTLE ARENA COMPONENTS ====================
 function renderCommanderCard(st, seat) {
   const p = st.players.find(x => x.seat === seat), f = FACTION_META[seat];
-  if (!p) return `<div class="hud-panel hud-cut cmd-card" style="opacity:0.4;border-color:${f.main}55;"><div style="font-size:12px;font-weight:800;color:${f.hi};">${f.cn} · 未参战</div></div>`;
+  if (!p) return `<div class="hud-panel cmd-card" style="opacity:0.38;border-color:${f.main}55;"><div style="font-size:10.5px;font-weight:800;color:${f.hi};">${f.cn}·空</div></div>`;
   const isTurn = st.currentPlayerId === p.id, isMe = p.id === ui.myPlayerId;
   const myAl = st.alliances.find(a => a.a === p.seat || a.b === p.seat);
   const hasTitan = p.pieces.some(pc => pc.isTitan);
   const mm = myAl ? Math.floor(myAl.remainingSec / 60) : 0, ss = myAl ? String(myAl.remainingSec % 60).padStart(2, '0') : '00';
   return `
-    <div class="hud-panel hud-cut cmd-card ${isTurn ? 'active' : ''}" style="border-color:${f.main}bb;">
+    <div class="hud-panel cmd-card ${isTurn ? 'active' : ''}" style="border-color:${isTurn ? '#f6cf78' : f.main + '99'};">
       <div class="cmd-row">
-        <div class="cmd-avatar" style="border-color:${f.main};"><img src="./assets/${p.avatar}.jpg"/>${isTurn ? `<div class="cmd-tag">行动中</div>` : ''}</div>
+        <div class="cmd-avatar" style="border-color:${f.main};"><img src="./assets/${p.avatar}.jpg"/>${isTurn ? `<div class="cmd-tag">行动</div>` : ''}</div>
         <div style="flex:1;min-width:0;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><span style="font-size:12px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.name)}</span>${isMe ? `<span style="padding:1px 5px;border-radius:5px;background:#f43f5e;color:#fff;font-size:10px;font-weight:900;">我</span>` : ''}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:2px;"><span style="font-size:10.5px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.name)}</span>${isMe ? `<span style="padding:0 4px;border-radius:4px;background:#e14d68;color:#fff;font-size:8.5px;font-weight:900;flex-shrink:0;">我</span>` : ''}</div>
           <div class="prog-bars">${[0, 1, 2, 3].map(i => `<div class="prog-seg" style="${i < p.finishedCount ? `background:${f.main};` : ''}"></div>`).join('')}</div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;"><span style="color:#cbd5e1;font-weight:700;">🃏 ${p.handCount}张</span><span style="color:${f.hi};font-weight:800;">🏁 ${p.finishedCount}/4</span></div>
+          <div style="display:flex;justify-content:space-between;font-size:9.5px;"><span style="color:#cbd5e1;font-weight:700;">🃏${p.handCount}</span><span style="color:${f.hi};font-weight:800;">🏁${p.finishedCount}/4</span></div>
         </div>
       </div>
-      ${(myAl || hasTitan || p.wheelCharges > 0 || p.portalConverted) ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.1);display:flex;flex-wrap:wrap;gap:4px;">${myAl ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.6);color:#6ee7b7;font-size:10px;font-weight:800;">🤝 <span class="js-ally-cd" data-expires="${myAl.expiresAt || 0}">${mm}:${ss}</span></span>` : ''}${hasTitan ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(250,204,21,0.22);border:1px solid rgba(250,204,21,0.6);color:#fef08a;font-size:10px;font-weight:800;">👑 替身</span>` : ''}${p.wheelCharges > 0 ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(245,158,11,0.22);border:1px solid rgba(245,158,11,0.6);color:#fde68a;font-size:10px;font-weight:800;">🎡×${p.wheelCharges}</span>` : ''}${p.portalConverted ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(129,140,248,0.25);border:1px solid #818cf8;color:#c7d2fe;font-size:10px;font-weight:800;">🌌 改道</span>` : ''}</div>` : ''}
+      ${(myAl || hasTitan || p.wheelCharges > 0 || p.portalConverted) ? `<div style="margin-top:3px;padding-top:2px;border-top:1px solid rgba(255,255,255,0.08);display:flex;flex-wrap:wrap;gap:3px;">${myAl ? `<span style="padding:0 4px;border-radius:4px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.6);color:#6ee7b7;font-size:8.5px;font-weight:800;">🤝<span class="js-ally-cd" data-expires="${myAl.expiresAt || 0}">${mm}:${ss}</span></span>` : ''}${hasTitan ? `<span style="padding:0 4px;border-radius:4px;background:rgba(250,204,21,0.22);border:1px solid rgba(250,204,21,0.6);color:#fef08a;font-size:8.5px;font-weight:800;">👑替身</span>` : ''}${p.wheelCharges > 0 ? `<span style="padding:0 4px;border-radius:4px;background:rgba(245,158,11,0.22);border:1px solid rgba(245,158,11,0.6);color:#fde68a;font-size:8.5px;font-weight:800;">🎡×${p.wheelCharges}</span>` : ''}${p.portalConverted ? `<span style="padding:0 4px;border-radius:4px;background:rgba(129,140,248,0.25);border:1px solid #818cf8;color:#c7d2fe;font-size:8.5px;font-weight:800;">🌌改道</span>` : ''}</div>` : ''}
     </div>`;
 }
 

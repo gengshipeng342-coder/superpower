@@ -24,33 +24,52 @@ input, button { font-family: inherit; }
   flex-direction: column;
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% 42%, rgba(14, 42, 82, 0.45), rgba(3, 8, 18, 0.94)),
+    radial-gradient(circle at 50% 44%, rgba(8, 22, 46, 0.28), rgba(4, 10, 22, 0.68)),
     url('./assets/bg_bridge.jpg') center / cover no-repeat,
     #040914;
 }
 
 .hud-panel {
-  background: linear-gradient(155deg, rgba(13, 27, 52, 0.93), rgba(5, 12, 26, 0.96));
-  border: 1px solid rgba(56, 189, 248, 0.42);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(186, 230, 253, 0.18);
-  backdrop-filter: blur(8px);
+  background: linear-gradient(155deg, rgba(11, 24, 44, 0.84), rgba(6, 14, 28, 0.90));
+  border: 1px solid rgba(148, 197, 255, 0.34);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(226, 240, 255, 0.14);
+  backdrop-filter: blur(12px);
 }
 
-/* ==================== BUTTONS & INPUTS ==================== */
+/* ==================== BUTTONS & INPUTS (Refined Orbital Steel & Champagne Gold) ==================== */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   border-radius: 9px; font-weight: 800; font-size: 12px; padding: 7px 12px;
-  cursor: pointer; border: 1px solid transparent; transition: filter 0.15s ease, transform 0.12s ease;
+  cursor: pointer; border: 1px solid transparent; transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
   white-space: nowrap; touch-action: manipulation;
 }
 .btn:hover:not(:disabled) { filter: brightness(1.12); }
 .btn:active:not(:disabled) { transform: scale(0.97); }
 .btn:disabled { opacity: 0.42; cursor: not-allowed; }
-.btn-cyan { background: linear-gradient(135deg, #38bdf8, #2563eb); color: #020617; border-color: #bae6fd; box-shadow: 0 0 14px rgba(56,189,248,0.38); }
-.btn-gold { background: linear-gradient(135deg, #facc15, #f97316); color: #020617; border-color: #fef08a; box-shadow: 0 0 14px rgba(250,204,21,0.38); }
-.btn-rose { background: linear-gradient(135deg, #fb7185, #e11d48); color: #ffffff; border-color: #fecdd3; box-shadow: 0 0 14px rgba(244,63,94,0.45); }
-.btn-green { background: linear-gradient(135deg, #34d399, #059669); color: #020617; border-color: #a7f3d0; }
-.btn-dark { background: rgba(15, 23, 42, 0.92); color: #e2e8f0; border-color: rgba(148, 163, 184, 0.38); }
+.btn-cyan {
+  background: linear-gradient(180deg, #2b7db9 0%, #174b7a 100%);
+  color: #f8fafc; border-color: rgba(125, 211, 252, 0.72);
+  box-shadow: 0 4px 14px rgba(14, 116, 180, 0.38), inset 0 1px 0 rgba(224, 242, 254, 0.35);
+}
+.btn-gold {
+  background: linear-gradient(180deg, #f6cf78 0%, #d99b38 100%);
+  color: #111827; border-color: #fef08a;
+  box-shadow: 0 4px 16px rgba(234, 179, 8, 0.36), inset 0 1px 0 rgba(255, 251, 235, 0.55);
+}
+.btn-rose {
+  background: linear-gradient(180deg, #e14d68 0%, #9f1239 100%);
+  color: #ffffff; border-color: rgba(253, 164, 175, 0.75);
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.42);
+}
+.btn-green {
+  background: linear-gradient(180deg, #257a7e 0%, #134e54 100%);
+  color: #f0fdfa; border-color: rgba(94, 234, 212, 0.65);
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.32), inset 0 1px 0 rgba(204, 251, 241, 0.28);
+}
+.btn-dark {
+  background: linear-gradient(180deg, rgba(24, 39, 63, 0.90), rgba(11, 20, 36, 0.94));
+  color: #e2e8f0; border-color: rgba(148, 184, 224, 0.34);
+}
 .btn-sm { padding: 4px 9px; font-size: 11px; border-radius: 7px; }
 .btn-pill { border-radius: 999px; }
 
@@ -112,7 +131,7 @@ input, button { font-family: inherit; }
   padding: 5px; border-radius: 10px; background: rgba(2, 6, 23, 0.65);
   border: 1.5px solid rgba(255, 255, 255, 0.12); cursor: pointer; text-align: left;
 }
-.avatar-item.active { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; box-shadow: 0 0 12px rgba(56,189,248,0.35); }
+.avatar-item.active { background: rgba(245, 197, 99, 0.18); border-color: #f6cf78; box-shadow: 0 0 14px rgba(246, 207, 120, 0.35); }
 .avatar-item img { width: 100%; height: 54px; object-fit: cover; border-radius: 7px; display: block; margin-bottom: 3px; }
 .seat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 
@@ -181,13 +200,33 @@ input, button { font-family: inherit; }
 }
 .players-stack {
   flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 5px;
-  max-height: 48%;
-  overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 0;
 }
+.cmd-card {
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 10px;
+  transition: box-shadow 0.2s, border-color 0.2s;
+  min-width: 0;
+}
+.cmd-card.active {
+  box-shadow: 0 0 16px rgba(246, 207, 120, 0.45), inset 0 0 0 1.4px #f6cf78;
+}
+.cmd-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cmd-avatar {
+  position: relative; width: 32px; height: 32px;
+  border-radius: 7px; overflow: hidden; flex-shrink: 0; border: 1.8px solid #38bdf8;
+}
+.cmd-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cmd-tag {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(90deg, #f6cf78, #e0a63b); color: #0f172a; font-size: 7.5px; font-weight: 900; text-align: center; line-height: 1.2;
+}
+.prog-bars { display: flex; gap: 2px; margin: 2px 0; }
+.prog-seg { flex: 1; height: 3.5px; border-radius: 99px; background: rgba(148, 163, 184, 0.26); }
 .decision-slot {
   flex: 1;
   min-height: 0;
@@ -275,35 +314,6 @@ input, button { font-family: inherit; }
 .hub-urgent-cyan { border-color: #38bdf8; animation: hubGlowCyan 1.8s ease-in-out infinite; }
 .hub-urgent-rose { border-color: #f43f5e; animation: hubGlowRose 1.2s ease-in-out infinite; }
 .hub-idle { border-color: rgba(148,163,184,0.3); opacity: 0.85; }
-.cmd-card {
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: 11px;
-  transition: box-shadow 0.2s;
-}
-.cmd-card.active {
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.55), inset 0 0 0 1.5px #38bdf8;
-}
-.cmd-row { display: flex; align-items: center; gap: 8px; }
-.cmd-avatar {
-  position: relative; width: 38px; height: 38px;
-  border-radius: 8px; overflow: hidden; flex-shrink: 0; border: 2px solid #38bdf8;
-}
-.cmd-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cmd-tag {
-  position: absolute; left: 0; right: 0; bottom: 0;
-  background: #38bdf8; color: #020617; font-size: 8.5px; font-weight: 900; text-align: center;
-}
-.prog-bars { display: flex; gap: 3px; margin: 3px 0; }
-.prog-seg { flex: 1; height: 4px; border-radius: 99px; background: #334155; }
-
-.phase-box {
-  flex-shrink: 0;
-  border-radius: 11px;
-  padding: 7px 9px;
-  font-size: 11.5px;
-  line-height: 1.4;
-}
 
 /* Column 2: Center HUGE Square Board (NEVER clipped!) */
 .col-center {
@@ -377,13 +387,13 @@ input, button { font-family: inherit; }
   width: 100%;
   height: 112px;
   border-radius: 10px;
-  border: 1.8px solid rgba(56, 189, 248, 0.65);
+  border: 1.5px solid rgba(148, 197, 255, 0.48);
   padding: 4px 5px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: linear-gradient(170deg, #163059 0%, #09152b 62%, #0e2240 100%);
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: linear-gradient(170deg, rgba(20, 38, 66, 0.92) 0%, rgba(8, 17, 34, 0.96) 100%);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   cursor: pointer;
   touch-action: manipulation;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -583,13 +593,14 @@ input, button { font-family: inherit; }
   .broadcast-strip { height: 26px; padding: 0 8px; }
   .broadcast-text { font-size: 11px; }
   .battle-body {
-    grid-template-columns: 214px minmax(0, 1fr) 204px;
+    grid-template-columns: 222px minmax(0, 1fr) 202px;
     gap: 6px;
     padding: 3px 8px 5px;
   }
-  .players-stack { gap: 3px; max-height: 44%; }
-  .cmd-card { padding: 3px 6px; border-radius: 8px; }
-  .cmd-avatar { width: 26px; height: 26px; border-radius: 6px; }
+  .players-stack { gap: 4px; }
+  .cmd-card { padding: 3px 5px; border-radius: 8px; }
+  .cmd-row { gap: 4px; }
+  .cmd-avatar { width: 24px; height: 24px; border-radius: 5px; }
   .decision-hub { padding: 7px 8px; gap: 4px; border-radius: 12px; }
   .hub-badge { font-size: 9.5px; padding: 1px 6px; }
   .hub-timer { font-size: 15px; }
