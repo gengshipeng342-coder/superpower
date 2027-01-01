@@ -35,6 +35,7 @@ const ui = {
   latestBroadcastText: '欢迎来到超能力飞行棋 · 支持单机离线AI与真人联机！',
 
   inspectCardUid: null,
+  prepFocusCardId: null,
   targetMode: null,
   showChat: true,
   showMobileChat: false,
@@ -44,8 +45,16 @@ const ui = {
   wheelAnimAngle: 0,
   wheelAnimating: false,
   diceAnimating: false,
-  clockOffset: 0
+  clockOffset: 0,
+  lanUrl: ''
 };
+
+fetch('./api/lan').then(r => r.json()).then(d => {
+  if (d && Array.isArray(d.urls) && d.urls.length > 0) {
+    ui.lanUrl = d.urls[0];
+    if (!ui.gameState || ui.gameState.phase === 'LOBBY') render();
+  }
+}).catch(() => {});
 
 // ==================== OFFLINE SOLO AI ENGINE (RUNS INSIDE ANDROID APK!) ====================
 function stopOfflineRoom() {
@@ -156,6 +165,7 @@ function dispatchAction(payload) {
       case 'USE_WHEEL': res = r.useQuantumWheel(pid); break;
       case 'WHEEL_CHOOSE': r.chooseWheelCustomValue(pid, payload.value); break;
       case 'MOVE_PIECE': res = r.executeMove(pid, payload.pieceId, false); break;
+      case 'MOVE_CARD_STEP': res = r.executeMoveCardSegment(pid, payload.steps); break;
       case 'BOMB_DEFENSE': res = r.respondPrivateBombDefense(pid, payload.defenseId, payload.choice); break;
       case 'CHAT': r.sendChat(pid, payload.text); break;
       case 'EMOTE': r.sendEmote(pid, payload.emote); break;
@@ -167,6 +177,9 @@ function dispatchAction(payload) {
         return;
       case 'START_GAME':
         startOfflineSoloMatch(r.players.length);
+        return;
+      case 'CONFIRM_PREP_READY':
+        r.confirmPrepReady(pid);
         return;
     }
     if (res?.error) showBigBroadcast('⚠️ 操作提示', res.error, '#f43f5e');
@@ -582,7 +595,7 @@ function renderLobby(st) {
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid rgba(56,189,248,0.22);">
               <div>
                 <div style="font-size:18px;font-weight:900;color:#fff;">联机作战室 <span style="color:#38bdf8;font-family:monospace;">#${st.roomCode}</span></div>
-                <div style="font-size:11.5px;color:#94a3b8;">好友输入房号 #${st.roomCode} 加入，缺人可添加 AI</div>
+                <div style="font-size:11.5px;color:#94a3b8;">好友输入房号 #${st.roomCode} 加入，缺人可添加 AI${ui.lanUrl ? ` · 📱 手机/平板同Wi-Fi浏览器打开 <strong style="color:#fde047;">${escapeHtml(ui.lanUrl)}</strong>` : ''}</div>
               </div>
               <div style="display:flex;gap:6px;">
                 <button class="btn btn-dark btn-sm" onclick="window.__copyRoom('${st.roomCode}')">📋 复制房号</button>
@@ -628,67 +641,300 @@ function renderCommanderCard(st, seat) {
     </div>`;
 }
 
-function renderTargetModeInner(st) {
-  const tm = ui.targetMode; if (!tm) return '';
-  let controls = '';
-  if (tm.cardId === 'move') {
-    controls = `<span style="font-size:11px;font-weight:900;color:#7dd3fc;">⚡ 【移动卡】点己方1机并选步数：</span><div style="display:flex;gap:3px;flex-wrap:wrap;">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(n => `<button class="btn btn-sm ${tm.stepCount === n ? 'btn-cyan' : 'btn-dark'}" style="padding:2px 6px;" onclick="window.__setMoveSteps(${n})">${n}</button>`).join('')}</div><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认走${tm.stepCount}步</button>`;
-  } else if (tm.cardId === 'swap') {
-    controls = `<span style="font-size:11px;font-weight:900;color:#e879f9;">🌀 【替换卡】点外圈 2 机（${tm.chosenIds.length}/2）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 2 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认互换</button>`;
-  } else if (tm.cardId === 'rewind') {
-    controls = `<span style="font-size:11px;font-weight:900;color:#5eead4;">⏳ 【时光倒流】点 1~3 机（${tm.chosenIds.length}/3）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length >= 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认倒流</button>`;
-  } else if (tm.cardId === 'titan') {
-    controls = `<span style="font-size:11px;font-weight:900;color:#fde047;">👑 【替身卡】点己方 1 机无敌（${tm.chosenIds.length}/1）</span><button class="btn btn-gold btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认进化</button>`;
-  } else if (tm.cardId === 'launch') {
-    controls = `<span style="font-size:11px;font-weight:900;color:#67e8f9;">🚀 【出行卡】点基地己方 1 机（${tm.chosenIds.length}/1）</span><button class="btn btn-cyan btn-sm" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认绑定</button>`;
-  } else if (tm.cardId === 'ally') {
-    const me = st.players.find(p => p.id === ui.myPlayerId);
-    const cands = st.players.filter(p => p.seat !== me.seat && !st.alliances.some(a => (a.a === me.seat && a.b === p.seat) || (a.b === me.seat && a.a === p.seat)));
-    controls = `<span style="font-size:11px;font-weight:900;color:#6ee7b7;">🤝 【结盟卡】选对象：</span>${cands.map(op => `<button class="btn btn-sm ${tm.targetSeat === op.seat ? 'btn-green' : 'btn-dark'}" onclick="window.__pickAllySeat('${op.seat}')">${escapeHtml(op.name)}</button>`).join('')}<button class="btn btn-gold btn-sm" ${tm.targetSeat ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认结盟</button>`;
-  } else if (tm.cardId === 'immune') {
-    controls = `<span style="font-size:11px;font-weight:900;color:#93c5fd;">🛡️ 【免疫驱散】点敌方替身或结盟：</span>${st.alliances.map(a => `<button class="btn btn-sm ${tm.targetAllianceId === a.id ? 'btn-cyan' : 'btn-dark'}" onclick="window.__pickDispelAlly('${a.id}')">拆${escapeHtml(a.nameA)}×${escapeHtml(a.nameB)}</button>`).join('')}<button class="btn btn-gold btn-sm" ${(tm.chosenIds.length === 1 || tm.targetAllianceId) ? '' : 'disabled'} onclick="window.__submitTargetCard()">确认驱散</button>`;
+function renderDecisionHub(st) {
+  const me = st.players.find(p => p.id === ui.myPlayerId);
+  const isMyTurn = st.currentPlayerId === ui.myPlayerId;
+  const curP = st.players.find(p => p.id === st.currentPlayerId);
+  const left = secLeft(st.phaseDeadline);
+  const canRollNow = isMyTurn && (st.phase === 'ROLL_WAIT' || st.phase === 'ROLL_CHOICE' || st.phase === 'SKILL_ASK');
+
+  // 1. Private 5s Bomb Defense (highest priority!)
+  if (st.myBombDefense) {
+    const def = st.myBombDefense;
+    const dLeft = secLeft(def.expiresAt);
+    return `
+      <div class="hud-panel decision-hub hub-urgent-rose">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(244,63,94,0.28);border-color:#fb7185;color:#fda4af;">🔒 仅你可见 · 反击</span>
+          <span class="hub-timer">⏱ <span class="js-countdown" data-deadline="${def.expiresAt}">${dLeft}</span>s</span>
+        </div>
+        <div class="hub-title" style="color:#fda4af;">⚠️ 你已被【${escapeHtml(def.attackerName)}】轰炸！</div>
+        <div class="hub-desc">放弃则无事发生不泄密；发动将瞬间<strong>全场暂停</strong>强力反击！</div>
+        <div class="hub-actions">
+          ${def.hasReflect ? `<button class="btn btn-rose hub-btn" onclick="window.__bombDef('${def.id}','reflect')">⚡ 发动【反弹卡】反炸</button>` : ''}
+          ${def.hasImmune ? `<button class="btn btn-cyan hub-btn" onclick="window.__bombDef('${def.id}','immune')">🛡️ 发动【免疫卡】抵挡</button>` : ''}
+          <button class="btn btn-dark hub-btn" onclick="window.__bombDef('${def.id}','skip')">放弃隐藏（不暴露手牌）</button>
+        </div>
+      </div>`;
   }
-  return `${controls}<button class="btn btn-dark btn-sm" onclick="window.__cancelTargetMode()">取消</button>`;
-}
 
-function renderGlobalImmuneOverlay(st) {
-  if (st.phase !== 'IMMUNE_WINDOW' || !st.pendingCardPlay) return '';
-  const play = st.pendingCardPlay, left = secLeft(play.expiresAt), stackLen = play.immuneStack.length, def = CARD_DEFS[play.cardId];
+  // 2. Global 5s Immune Speed-Race Window
+  if (st.phase === 'IMMUNE_WINDOW' && st.pendingCardPlay) {
+    const play = st.pendingCardPlay;
+    const iLeft = secLeft(play.expiresAt);
+    const stackLen = play.immuneStack.length;
+    const def = CARD_DEFS[play.cardId];
+    return `
+      <div class="hud-panel decision-hub hub-urgent-cyan">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(56,189,248,0.24);border-color:#38bdf8;color:#7dd3fc;">${stackLen === 0 ? '⚡ 5秒免疫抢答' : `🔁 免疫套娃第${stackLen + 1}层`}</span>
+          <span class="hub-timer">⏱ <span class="js-countdown" data-deadline="${play.expiresAt}">${iLeft}</span>s</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin:4px 0;">
+          <img src="./assets/${def.img}.jpg" style="width:42px;height:42px;border-radius:9px;object-fit:cover;border:2px solid ${def.color};flex-shrink:0;"/>
+          <div class="hub-desc" style="margin:0;"><strong style="color:${FACTION_META[play.seat].hi};">【${escapeHtml(play.playerName)}】</strong>发动了<strong style="color:${def.color};">【${play.cardName}】</strong>！</div>
+        </div>
+        <div class="hub-actions">
+          ${st.canClaimGlobalImmune
+            ? `<button class="btn btn-cyan hub-btn" onclick="window.__claimImmune()">🛡️ 抢先发动【免疫卡】！</button>`
+            : `<div class="hub-desc" style="text-align:center;color:#94a3b8;">等待持卡玩家响应（<span class="js-countdown" data-deadline="${play.expiresAt}">${iLeft}</span>秒后结算）</div>`}
+        </div>
+      </div>`;
+  }
+
+  // 3. Superpower Card Target / Step Selection & Confirmation
+  if (ui.targetMode) {
+    const tm = ui.targetMode;
+    const def = CARD_DEFS[tm.cardId];
+    let bodyHTML = '';
+    if (tm.cardId === 'move') {
+      bodyHTML = `
+        <div class="hub-desc">${tm.chosenIds.length === 1 ? '✅ 已选中己方战机！发动后将获得 <strong>11 步</strong>，可自由分段前进触发同色跳格与直飞（须走完 11 步，全程免炸）' : '👆 请直接点击棋盘上带发光圈的己方 1 颗战机'}</div>
+        <div class="hub-actions-row">
+          <button class="btn btn-gold hub-btn" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">✅ 确认发动 (11步分段走)</button>
+          <button class="btn btn-dark" onclick="window.__cancelTargetMode()">取消</button>
+        </div>`;
+    } else if (tm.cardId === 'swap') {
+      bodyHTML = `
+        <div class="hub-desc">👆 点击棋盘外圈任意 2 颗战机（已选 <strong style="color:#fde047;">${tm.chosenIds.length}/2</strong>）</div>
+        <div class="hub-actions-row">
+          <button class="btn btn-gold hub-btn" ${tm.chosenIds.length === 2 ? '' : 'disabled'} onclick="window.__submitTargetCard()">✅ 确认互换</button>
+          <button class="btn btn-dark" onclick="window.__cancelTargetMode()">取消</button>
+        </div>`;
+    } else if (tm.cardId === 'rewind') {
+      bodyHTML = `
+        <div class="hub-desc">👆 点击棋盘上 1~3 颗战机回到上次位置（已选 <strong style="color:#fde047;">${tm.chosenIds.length}/3</strong>）</div>
+        <div class="hub-actions-row">
+          <button class="btn btn-gold hub-btn" ${tm.chosenIds.length >= 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">✅ 确认倒流</button>
+          <button class="btn btn-dark" onclick="window.__cancelTargetMode()">取消</button>
+        </div>`;
+    } else if (tm.cardId === 'titan') {
+      bodyHTML = `
+        <div class="hub-desc">👆 点击棋盘上己方 1 颗战机进化为无敌黄金替身（已选 <strong style="color:#fde047;">${tm.chosenIds.length}/1</strong>）</div>
+        <div class="hub-actions-row">
+          <button class="btn btn-gold hub-btn" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">✅ 确认进化</button>
+          <button class="btn btn-dark" onclick="window.__cancelTargetMode()">取消</button>
+        </div>`;
+    } else if (tm.cardId === 'launch') {
+      bodyHTML = `
+        <div class="hub-desc">👆 点击己方基地内 1 颗战机永久绑定偶数起飞（已选 <strong style="color:#fde047;">${tm.chosenIds.length}/1</strong>）</div>
+        <div class="hub-actions-row">
+          <button class="btn btn-cyan hub-btn" ${tm.chosenIds.length === 1 ? '' : 'disabled'} onclick="window.__submitTargetCard()">✅ 确认绑定</button>
+          <button class="btn btn-dark" onclick="window.__cancelTargetMode()">取消</button>
+        </div>`;
+    } else if (tm.cardId === 'ally') {
+      const cands = st.players.filter(p => p.seat !== me.seat && !st.alliances.some(a => (a.a === me.seat && a.b === p.seat) || (a.b === me.seat && a.a === p.seat)));
+      bodyHTML = `
+        <div class="hub-desc">👇 请选择要结盟 15 分钟的指挥官：</div>
+        <div class="hub-actions">${cands.map(op => `<button class="btn ${tm.targetSeat === op.seat ? 'btn-green' : 'btn-dark'} hub-btn" onclick="window.__pickAllySeat('${op.seat}')">🤝 ${escapeHtml(op.name)}</button>`).join('')}</div>
+        <div class="hub-actions-row" style="margin-top:4px;">
+          <button class="btn btn-gold hub-btn" ${tm.targetSeat ? '' : 'disabled'} onclick="window.__submitTargetCard()">✅ 确认结盟</button>
+          <button class="btn btn-dark" onclick="window.__cancelTargetMode()">取消</button>
+        </div>`;
+    } else if (tm.cardId === 'immune') {
+      bodyHTML = `
+        <div class="hub-desc">👆 点击棋盘上敌方黄金替身机，或下方选择拆散结盟：</div>
+        <div class="hub-actions">${st.alliances.map(a => `<button class="btn ${tm.targetAllianceId === a.id ? 'btn-cyan' : 'btn-dark'} hub-btn" onclick="window.__pickDispelAlly('${a.id}')">拆散 ${escapeHtml(a.nameA)}×${escapeHtml(a.nameB)}</button>`).join('')}</div>
+        <div class="hub-actions-row" style="margin-top:4px;">
+          <button class="btn btn-gold hub-btn" ${(tm.chosenIds.length === 1 || tm.targetAllianceId) ? '' : 'disabled'} onclick="window.__submitTargetCard()">✅ 确认驱散</button>
+          <button class="btn btn-dark" onclick="window.__cancelTargetMode()">取消</button>
+        </div>`;
+    }
+    return `
+      <div class="hud-panel decision-hub" style="border-color:${def.color};box-shadow:0 0 26px ${def.color}55;">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:${def.color}28;border-color:${def.color};color:${def.color};">🎯 目标选择与确认</span>
+        </div>
+        <div class="hub-title" style="color:${def.color};">【${def.name}】</div>
+        ${bodyHTML}
+      </div>`;
+  }
+
+  // 4. SKILL_ASK — Big clear "是否使用技能 + 倒计时" prompt!
+  if (st.phase === 'SKILL_ASK' && isMyTurn) {
+    return `
+      <div class="hud-panel decision-hub hub-urgent-gold">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(250,204,21,0.24);border-color:#facc15;color:#fde047;">⚡ 轮到你决策</span>
+          <span class="hub-timer">⏱ <span class="js-countdown" data-deadline="${st.phaseDeadline}">${left}</span>s</span>
+        </div>
+        <div class="hub-title" style="color:#fde047;">是否使用超能力技能？</div>
+        <div class="hub-desc">👉 想出牌请点右侧亮起「可用」的手牌查看并发动；不想出牌直接点下方按钮：</div>
+        <div class="hub-actions">
+          <button class="btn btn-dark hub-btn" onclick="window.__skipSkill()">⏭️ 本轮不使用技能</button>
+          ${me && me.wheelCharges > 0 ? `<button class="btn btn-gold hub-btn" onclick="window.__useWheel()">🎡 启动量子转盘 (×${me.wheelCharges})</button>` : ''}
+          <button class="btn btn-cyan hub-btn" onclick="window.__rollDice()">🎲 跳过并直接掷骰子</button>
+        </div>
+      </div>`;
+  }
+
+  // 5. ROLL_CHOICE (Normal Dice vs Quantum Wheel)
+  if (st.phase === 'ROLL_CHOICE' && isMyTurn) {
+    return `
+      <div class="hud-panel decision-hub hub-urgent-gold">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(245,158,11,0.25);border-color:#f59e0b;color:#fde68a;">🎡 行动选择</span>
+          <span class="hub-timer" style="color:#fde68a;">×${me?.wheelCharges || 0}</span>
+        </div>
+        <div class="hub-title" style="color:#fde68a;">选择掷骰子或量子转盘</div>
+        <div class="hub-desc">你拥有量子转盘次数，本回合可自由二选一：</div>
+        <div class="hub-actions">
+          <button class="btn btn-gold hub-btn" onclick="window.__useWheel()">🎡 启动量子转盘 (高收益7~12/自选)</button>
+          <button class="btn btn-cyan hub-btn" onclick="window.__rollDice()">🎲 掷普通骰子</button>
+        </div>
+      </div>`;
+  }
+
+  // 6. ROLL_WAIT (My turn to roll)
+  if (st.phase === 'ROLL_WAIT' && isMyTurn) {
+    return `
+      <div class="hud-panel decision-hub hub-urgent-cyan">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(56,189,248,0.24);border-color:#38bdf8;color:#7dd3fc;">🎲 轮到你掷骰</span>
+        </div>
+        <div class="hub-title" style="color:#7dd3fc;">请掷骰子行动！</div>
+        <div class="hub-desc">点击下方按钮掷出骰子（掷出 6 点可无限连掷）：</div>
+        <div class="hub-actions">
+          <button class="btn btn-cyan hub-btn" style="padding:10px 12px;font-size:14px;" onclick="window.__rollDice()">🎲 点击掷骰子</button>
+        </div>
+      </div>`;
+  }
+
+  // 7. WHEEL_CHOOSE (Custom 1~6)
+  if (st.phase === 'WHEEL_CHOOSE' && isMyTurn) {
+    return `
+      <div class="hud-panel decision-hub hub-urgent-gold">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(250,204,21,0.24);border-color:#facc15;color:#fde047;">🎯 量子转盘自选</span>
+        </div>
+        <div class="hub-title" style="color:#fde047;">请选择精确点数 (1~6)</div>
+        <div class="hub-desc">选 6 点同样可以起飞并触发连掷奖励！</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px;">
+          ${[1, 2, 3, 4, 5, 6].map(n => `<button class="btn btn-gold" style="padding:8px;font-size:15px;" onclick="window.__chooseWheelVal(${n})">${n}</button>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  // 7b. MOVE_CARD_STEP (Segmented 11-step Move Card — must spend all 11 steps, can split to chain jumps/shortcuts!)
+  if (st.phase === 'MOVE_CARD_STEP' && isMyTurn) {
+    const rem = st.moveCardRemaining || 0;
+    const legalStepSet = new Set(st.moveCardLegalSteps || []);
+    return `
+      <div class="hud-panel decision-hub hub-urgent-cyan">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(56,189,248,0.24);border-color:#38bdf8;color:#7dd3fc;">⚡ 移动卡分段行进</span>
+          <span class="hub-timer" style="color:#7dd3fc;">剩 ${rem}/11 步</span>
+        </div>
+        <div class="hub-title" style="color:#7dd3fc;">选择本段前进步数（须走完 11 步）</div>
+        <div class="hub-desc">可先走几格落同色格触发「跳格+4 / 直飞」，再继续走完剩余步数（全程免炸）：</div>
+        <div class="hub-step-grid">
+          ${Array.from({ length: rem }, (_, i) => i + 1).map(n => `
+            <button class="btn btn-cyan btn-sm" ${legalStepSet.has(n) ? '' : 'disabled'} onclick="window.__moveCardStep(${n})">${n}步</button>
+          `).join('')}
+        </div>
+      </div>`;
+  }
+
+  // 8. MOVE_SELECT (Direct board click — clean prompt only, no extra piece buttons!)
+  if (st.phase === 'MOVE_SELECT' && isMyTurn) {
+    return `
+      <div class="hud-panel decision-hub hub-urgent-cyan">
+        <div class="hub-top">
+          <span class="hub-badge" style="background:rgba(56,189,248,0.24);border-color:#38bdf8;color:#7dd3fc;">✈️ 请选择棋子</span>
+          <span class="hub-timer" style="color:#7dd3fc;">${st.pendingSteps}点</span>
+        </div>
+        <div class="hub-title" style="color:#7dd3fc;">掷出 ${st.pendingSteps} 点 · 请选棋子走棋！</div>
+        <div class="hub-desc">👆 请直接点击棋盘上带发光圈的己方战机即可行动${st.pendingSteps === 6 ? '（掷出 6 点可任选基地内战机起飞或移动场上战机）' : ''}。</div>
+      </div>`;
+  }
+
+  // 9. Opponent's turn (calm waiting card)
   return `
-    <div class="global-immune-box hud-panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <span style="font-size:12px;font-weight:900;color:#7dd3fc;">${stackLen === 0 ? '⚡ 全局 5 秒免疫手速窗（限1人先点先得！）' : `🔁 免疫套娃第 ${stackLen + 1} 层！`}</span>
-        <span style="font-size:15px;font-family:monospace;font-weight:900;color:#fde047;">⏱ <span class="js-countdown" data-deadline="${play.expiresAt}">${left}</span>s</span>
+    <div class="hud-panel decision-hub hub-idle">
+      <div class="hub-top">
+        <span class="hub-badge" style="background:rgba(148,163,184,0.16);border-color:rgba(148,163,184,0.35);color:#cbd5e1;">⏳ 等待回合</span>
       </div>
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-        <img src="./assets/${def.img}.jpg" style="width:48px;height:48px;border-radius:10px;object-fit:cover;border:2px solid ${def.color};"/>
-        <div style="font-size:12px;color:#e2e8f0;"><strong style="color:${FACTION_META[play.seat].hi};">【${escapeHtml(play.playerName)}】</strong> 发动了 <strong style="color:${def.color};">【${play.cardName}】</strong>！</div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;">
-        ${st.canClaimGlobalImmune ? `<button class="btn btn-cyan" onclick="window.__claimImmune()">🛡️ 抢先发动【免疫卡】！</button>` : `<span style="font-size:11px;color:#94a3b8;">等待持卡玩家响应（<span class="js-countdown" data-deadline="${play.expiresAt}">${left}</span>秒后自动结算）...</span>`}
-      </div>
+      <div class="hub-title" style="color:${curP ? FACTION_META[curP.seat].hi : '#e2e8f0'};">${curP ? escapeHtml(curP.name) : '系统'} 行动中...</div>
+      <div class="hub-desc">点击右侧任意手牌可随时提前查看完整技能说明。</div>
     </div>`;
 }
 
-function renderPrivateBombDefense(st) {
-  const def = st.myBombDefense; if (!def) return '';
-  const left = secLeft(def.expiresAt);
+function renderPrepReadyModal(st) {
+  if (st.phase !== 'PREP_READY') return '';
+  const me = st.players.find(p => p.id === ui.myPlayerId);
+  const myHand = me?.hand || [];
+  const focusId = (ui.prepFocusCardId && myHand.some(c => c.cardId === ui.prepFocusCardId))
+    ? ui.prepFocusCardId
+    : (myHand[0]?.cardId || null);
+  const focusCard = focusId ? CARD_DEFS[focusId] : null;
+  const readyCount = st.players.filter(p => p.prepReady).length;
+
   return `
-    <div class="private-defense-box hud-panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <span style="padding:2px 7px;border-radius:6px;background:rgba(244,63,94,0.24);border:1px solid #fb7185;color:#fda4af;font-size:10.5px;font-weight:900;">🔒 仅你可见 · 对手不知情</span>
-        <span style="font-size:15px;font-family:monospace;font-weight:900;color:#fde047;">⏱ <span class="js-countdown" data-deadline="${def.expiresAt}">${left}</span>s</span>
-      </div>
-      <div style="font-size:14px;font-weight:900;color:#fff;margin-bottom:4px;">⚠️ 你已被【${escapeHtml(def.attackerName)}】轰炸！</div>
-      <div style="font-size:11px;color:#cbd5e1;margin-bottom:10px;">放弃则无事发生不泄密；使用将瞬间<strong>全场暂停</strong>反击！</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
-        ${def.hasReflect ? `<button class="btn btn-rose btn-sm" onclick="window.__bombDef('${def.id}','reflect')">⚡ 发动反弹</button>` : '<div></div>'}
-        ${def.hasImmune ? `<button class="btn btn-cyan btn-sm" onclick="window.__bombDef('${def.id}','immune')">🛡️ 发动免疫</button>` : '<div></div>'}
-        <button class="btn btn-dark btn-sm" onclick="window.__bombDef('${def.id}','skip')">放弃隐藏</button>
+    <div class="modal-backdrop">
+      <div class="hud-panel prep-ready-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid rgba(56,189,248,0.28);">
+          <div>
+            <div style="font-size:17px;font-weight:900;color:#fde047;">🃏 开局记忆你的超能力手牌（共 ${myHand.length} 张）</div>
+            <div style="font-size:11.5px;color:#bae6fd;margin-top:2px;">点击下方任意手牌可立即查看完整技能说明，<strong>所有玩家都点「准备好了」才会正式开局！</strong></div>
+          </div>
+          <div style="padding:4px 10px;border-radius:99px;background:rgba(56,189,248,0.18);border:1px solid #38bdf8;font-size:12px;font-weight:900;color:#7dd3fc;">已准备 ${readyCount} / ${st.players.length} 人</div>
+        </div>
+
+        <div class="prep-cards-row">
+          ${myHand.map(item => {
+            const c = CARD_DEFS[item.cardId];
+            const active = focusId === item.cardId;
+            return `
+              <div class="prep-card ${active ? 'active' : ''}" style="border-color:${active ? '#fde047' : c.color + 'cc'};" onclick="window.__pickPrepCard('${item.cardId}')">
+                <div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:900;margin-bottom:3px;">
+                  <span style="color:${c.color};">${c.type}</span>
+                  <span style="color:#94a3b8;">${c.active ? '主动' : '被动'}</span>
+                </div>
+                <img src="./assets/${c.img}.jpg" style="width:100%;height:54px;border-radius:6px;object-fit:cover;display:block;margin-bottom:4px;"/>
+                <div style="font-size:11.5px;font-weight:900;color:#fff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>
+                <div style="font-size:9.5px;color:#cbd5e1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.short}</div>
+              </div>`;
+          }).join('')}
+        </div>
+
+        ${focusCard ? `
+          <div class="prep-card-explain" style="border-color:${focusCard.color}aa;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+              <strong style="font-size:13.5px;color:${focusCard.color};">📖 【${focusCard.name}】完整说明</strong>
+              <span style="font-size:11px;color:#bae6fd;">时机：${focusCard.timing}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px;">
+              ${focusCard.bullets.map((b, i) => `<div style="font-size:11.5px;color:#f1f5f9;line-height:1.4;"><strong style="color:${focusCard.color};">${i + 1}.</strong> ${b}</div>`).join('')}
+            </div>
+          </div>` : ''}
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:8px;border-top:1px solid rgba(56,189,248,0.22);">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${st.players.map(p => `
+              <div style="display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;background:rgba(2,6,23,0.72);border:1px solid ${p.prepReady ? '#34d399' : '#f59e0b'};font-size:11.5px;">
+                <img src="./assets/${p.avatar}.jpg" style="width:20px;height:20px;border-radius:50%;object-fit:cover;"/>
+                <strong style="color:#fff;">${escapeHtml(p.name)}</strong>
+                <span style="font-weight:900;color:${p.prepReady ? '#6ee7b7' : '#fde68a'};">${p.prepReady ? '✅ 已准备' : '⏳ 记牌中'}</span>
+              </div>
+            `).join('')}
+          </div>
+          ${me?.prepReady
+            ? `<div style="padding:8px 16px;border-radius:10px;background:rgba(16,185,129,0.2);border:1.5px solid #34d399;color:#6ee7b7;font-size:13px;font-weight:900;">✅ 你已准备好！等待其他玩家确认...</div>`
+            : `<button class="btn btn-gold" style="padding:10px 24px;font-size:14.5px;" onclick="window.__confirmPrepReady()">✅ 我已记住手牌，准备好了！</button>`}
+        </div>
       </div>
     </div>`;
 }
-
 function renderVictoryScreen(st) {
   const winner = st.rankings[0], isHost = st.hostId === ui.myPlayerId;
   return `
@@ -711,24 +957,7 @@ function renderBattle(st) {
   const myHand = me?.hand || [];
   const isMyTurn = st.currentPlayerId === ui.myPlayerId;
   const usableSet = new Set(st.myUsableCardIds || []);
-  const canRollNow = isMyTurn && (st.phase === 'ROLL_WAIT' || st.phase === 'ROLL_CHOICE' || st.phase === 'SKILL_ASK');
   const inspectedCard = ui.inspectCardUid ? myHand.find(c => c.uid === ui.inspectCardUid) : null;
-  const curP = st.players.find(p => p.id === st.currentPlayerId);
-  const left = secLeft(st.phaseDeadline);
-
-  // Left-bottom contextual turn guidance box (never overlaps board or top bar!)
-  let phaseBoxHTML = '';
-  if (st.phase === 'SKILL_ASK' && isMyTurn) {
-    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#facc15;"><div style="font-weight:900;color:#fde047;">⚡ 技能询问 (<span class="js-countdown" data-deadline="${st.phaseDeadline}">${left}</span>s)</div><div style="color:#e2e8f0;margin-top:2px;">点右侧手牌查看详解并使用，或点「本轮不用」直接掷骰</div></div>`;
-  } else if (st.phase === 'ROLL_CHOICE' && isMyTurn) {
-    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#f59e0b;"><div style="font-weight:900;color:#fde68a;">🎡 转盘次数 ×${me?.wheelCharges || 0}</div><div style="color:#e2e8f0;margin-top:2px;">可在右侧选择「掷骰子」或「量子转盘」</div></div>`;
-  } else if (st.phase === 'MOVE_SELECT' && isMyTurn) {
-    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#38bdf8;"><div style="font-weight:900;color:#7dd3fc;">✈️ 点数 ${st.pendingSteps} · 请走棋</div><div style="color:#e2e8f0;margin-top:2px;">点击棋盘上发光圈高亮的己方战机行动！</div></div>`;
-  } else if (st.phase === 'WHEEL_CHOOSE' && isMyTurn) {
-    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#facc15;"><div style="font-weight:900;color:#fde047;margin-bottom:4px;">🎯 自选 1~6 点：</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">${[1, 2, 3, 4, 5, 6].map(n => `<button class="btn btn-gold btn-sm" onclick="window.__chooseWheelVal(${n})">${n}</button>`).join('')}</div></div>`;
-  } else if (curP) {
-    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:rgba(148,163,184,0.35);"><div style="color:#94a3b8;">当前回合：</div><div style="font-weight:900;color:${FACTION_META[curP.seat].hi};margin-top:2px;">${escapeHtml(curP.name)} 思考中...</div></div>`;
-  }
 
   return `
     <div class="battle-shell">
@@ -753,21 +982,22 @@ function renderBattle(st) {
 
       <!-- ROW 2: STRICT 3-COLUMN NON-OVERLAPPING ARENA -->
       <div class="battle-body">
-        <!-- COL 1: LEFT — ALL PLAYERS + TURN STATUS -->
+        <!-- COL 1: LEFT — PLAYERS ON TOP + BIG CENTRALIZED COMMAND DECISION HUB BELOW! -->
         <aside class="col-left">
           <div class="players-stack">
             ${st.players.map(p => renderCommanderCard(st, p.seat)).join('')}
           </div>
-          ${phaseBoxHTML}
+          <div class="decision-slot">
+            ${renderDecisionHub(st)}
+          </div>
         </aside>
 
-        <!-- COL 2: CENTER — FULL-HEIGHT SQUARE LUXURY BOARD (ZERO CLIPPING!) -->
+        <!-- COL 2: CENTER — FULL-HEIGHT SQUARE CLASSIC AEROPLANE CHESS BOARD (ZERO OVERLAYS!) -->
         <section class="col-center">
-          ${ui.targetMode ? `<div class="hud-panel target-bar-float" style="border-color:${CARD_DEFS[ui.targetMode.cardId].color};">${renderTargetModeInner(st)}</div>` : ''}
           <div class="board-box"><canvas id="boardCanvas"></canvas></div>
         </section>
 
-        <!-- COL 3: RIGHT — 2-COLUMN SUPERPOWER CARDS + RIGHT-THUMB CONTROLS -->
+        <!-- COL 3: RIGHT — CLEAN 2-COLUMN SUPERPOWER CARDS HAND -->
         <aside class="hud-panel col-right">
           <div class="right-title">
             <span>🃏 超能力手牌 (${myHand.length})</span>
@@ -791,12 +1021,6 @@ function renderBattle(st) {
                   </div>`;
                 }).join('')}
           </div>
-
-          <div class="action-controls">
-            ${st.phase === 'SKILL_ASK' && isMyTurn ? `<button class="btn btn-dark btn-sm" onclick="window.__skipSkill()">本轮不使用技能</button>` : ''}
-            ${me && me.wheelCharges > 0 && canRollNow ? `<button class="btn btn-gold" onclick="window.__useWheel()">🎡 启动量子转盘 (×${me.wheelCharges})</button>` : ''}
-            <button class="btn ${canRollNow ? 'btn-cyan' : 'btn-dark'}" ${canRollNow ? '' : 'disabled'} onclick="window.__rollDice()">🎲 ${canRollNow ? '点击掷骰子' : (st.phase === 'MOVE_SELECT' && isMyTurn ? '请在棋盘点选战机' : '等待对手行动')}</button>
-          </div>
         </aside>
       </div>
     </div>
@@ -818,8 +1042,7 @@ function renderBattle(st) {
       </div>` : ''}
 
     ${inspectedCard ? renderCardDetailPanel(inspectedCard.cardId, inspectedCard.uid, usableSet.has(inspectedCard.cardId)) : ''}
-    ${renderGlobalImmuneOverlay(st)}
-    ${renderPrivateBombDefense(st)}
+    ${renderPrepReadyModal(st)}
   `;
 }
 
@@ -967,6 +1190,9 @@ window.__playAgain = () => {
   dispatchAction({ type: 'RETURN_LOBBY' }); setTimeout(() => dispatchAction({ type: 'START_GAME' }), 150);
 };
 window.__skipSkill = () => { ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'SKIP_SKILL' }); };
+window.__moveCardStep = (steps) => { dispatchAction({ type: 'MOVE_CARD_STEP', steps }); };
+window.__pickPrepCard = (cardId) => { ui.prepFocusCardId = cardId; render(); };
+window.__confirmPrepReady = () => { dispatchAction({ type: 'CONFIRM_PREP_READY' }); };
 window.__rollDice = () => { ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'ROLL_DICE' }); };
 window.__useWheel = () => { ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'USE_WHEEL' }); };
 window.__chooseWheelVal = (n) => { document.getElementById('wheelModal')?.classList.add('hidden'); dispatchAction({ type: 'WHEEL_CHOOSE', value: n }); };
@@ -985,7 +1211,7 @@ window.__pickDispelAlly = (alId) => { if (ui.targetMode) { ui.targetMode.targetA
 window.__submitTargetCard = () => {
   const tm = ui.targetMode; if (!tm) return;
   let params = {};
-  if (tm.cardId === 'move') params = { pieceId: tm.chosenIds[0], steps: tm.stepCount };
+  if (tm.cardId === 'move') params = { pieceId: tm.chosenIds[0] };
   else if (tm.cardId === 'swap') params = { pieceId1: tm.chosenIds[0], pieceId2: tm.chosenIds[1] };
   else if (tm.cardId === 'rewind') params = { pieceIds: tm.chosenIds };
   else if (tm.cardId === 'titan' || tm.cardId === 'launch') params = { pieceId: tm.chosenIds[0] };

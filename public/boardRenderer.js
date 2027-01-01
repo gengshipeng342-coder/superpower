@@ -1,79 +1,126 @@
-// Authentic Classic Aeroplane Chess (15x15) Top-Down Luxury Tactical Renderer + Hit Testing
-// Matches classic Aeroplane Chess geometry: 45° chamfered corners, split inner shortcut triangles,
-// unmistakable directional flying-shortcut flight lanes (start -> mini-planes -> crossing -> landing),
-// crisp circular white landing pads, home-entry arrows, takeoff double-arrows, and 4-arrowhead finish core!
+// Authentic 13x13 Classic Aeroplane Chess Renderer + Hit Testing
+// Exact geometry matching classic Aeroplane Chess:
+// - 52 outer tiles mapped cleanly onto 13x13 grid (zero extra/redundant corner blocks!)
+// - The 4 inner corners ([3,3], [9,3], [9,9], [3,9]) ARE the actual shortcut start/end tiles split diagonally into 2 big 45° triangles
+// - 8 outer corners chamfered at 45° (with classic takeoff arrows tucked right inside each faction's 45° corner notch)
+// - 4 unmistakable direct flying shortcut lanes with directional mini-planes & start->end arrows
+// - 4 continuous home corridors aligned so home tile #3 sits squarely on the crossed shortcut flight path
 import {
-  FACTION_META, OUTER_PATH, OUTER_COLOR_CYCLE, HOME_LANES, PREV_FACTION
+  FACTION_META, OUTER_COLOR_CYCLE, PREV_FACTION
 } from './shared/constants.js';
 
 const SIZE = 780;
-const CELL = 48; // 15 * 48 = 720
-const PAD = (SIZE - 15 * CELL) / 2; // 30
-const MID = SIZE / 2;
-const BAY_W = 3.72 * CELL;
+const CELL = 56; // 13 * 56 = 728
+const PAD = (SIZE - 13 * CELL) / 2; // 26
+const MID = SIZE / 2; // 390
+const BAY_W = 2.86 * CELL; // fits neatly inside each 3x3 corner!
 
-// 4 Corner Airport Hangars + Takeoff Launch Pads (pointing directly onto FIRST_OUTER_IDX)
+// Exact 52-tile visual definitions on 13x13 grid (idx 0..51 matches gameEngine OUTER_PATH 1-to-1!)
+// shape: 'rect' | 'cut-tl' | 'cut-tr' | 'cut-br' | 'cut-bl' | 'tri-tl' | 'tri-tr' | 'tri-br' | 'tri-bl'
+const VISUAL_OUTER = [
+  /* 0  */ { c: 6,  r: 0,  shape: 'rect',   homeArrow: 180 }, // blue home entry (DOWN)
+  /* 1  */ { c: 7,  r: 0,  shape: 'rect'   },
+  /* 2  */ { c: 8,  r: 0,  shape: 'rect'   },
+  /* 3  */ { c: 9,  r: 0,  shape: 'cut-tr' }, // blue FIRST_OUTER_IDX
+  /* 4  */ { c: 9,  r: 1,  shape: 'rect'   },
+  /* 5  */ { c: 9,  r: 2,  shape: 'rect'   },
+  /* 6  */ { c: 9,  r: 3,  shape: 'tri-tl', scRole: 'end',   scAngle: 90  }, // yellow shortcut LANDING
+  /* 7  */ { c: 9,  r: 3,  shape: 'tri-br', scRole: 'start', scAngle: 180 }, // green shortcut START
+  /* 8  */ { c: 10, r: 3,  shape: 'rect'   },
+  /* 9  */ { c: 11, r: 3,  shape: 'rect'   },
+  /* 10 */ { c: 12, r: 3,  shape: 'cut-tr' },
+  /* 11 */ { c: 12, r: 4,  shape: 'rect'   },
+  /* 12 */ { c: 12, r: 5,  shape: 'rect'   },
+  /* 13 */ { c: 12, r: 6,  shape: 'rect',   homeArrow: 270 }, // red home entry (LEFT)
+  /* 14 */ { c: 12, r: 7,  shape: 'rect'   },
+  /* 15 */ { c: 12, r: 8,  shape: 'rect'   },
+  /* 16 */ { c: 12, r: 9,  shape: 'cut-br' }, // red FIRST_OUTER_IDX
+  /* 17 */ { c: 11, r: 9,  shape: 'rect'   },
+  /* 18 */ { c: 10, r: 9,  shape: 'rect'   },
+  /* 19 */ { c: 9,  r: 9,  shape: 'tri-tr', scRole: 'end',   scAngle: 180 }, // green shortcut LANDING
+  /* 20 */ { c: 9,  r: 9,  shape: 'tri-bl', scRole: 'start', scAngle: 270 }, // blue shortcut START
+  /* 21 */ { c: 9,  r: 10, shape: 'rect'   },
+  /* 22 */ { c: 9,  r: 11, shape: 'rect'   },
+  /* 23 */ { c: 9,  r: 12, shape: 'cut-br' },
+  /* 24 */ { c: 8,  r: 12, shape: 'rect'   },
+  /* 25 */ { c: 7,  r: 12, shape: 'rect'   },
+  /* 26 */ { c: 6,  r: 12, shape: 'rect',   homeArrow: 0   }, // yellow home entry (UP)
+  /* 27 */ { c: 5,  r: 12, shape: 'rect'   },
+  /* 28 */ { c: 4,  r: 12, shape: 'rect'   },
+  /* 29 */ { c: 3,  r: 12, shape: 'cut-bl' }, // yellow FIRST_OUTER_IDX
+  /* 30 */ { c: 3,  r: 11, shape: 'rect'   },
+  /* 31 */ { c: 3,  r: 10, shape: 'rect'   },
+  /* 32 */ { c: 3,  r: 9,  shape: 'tri-br', scRole: 'end',   scAngle: 270 }, // blue shortcut LANDING
+  /* 33 */ { c: 3,  r: 9,  shape: 'tri-tl', scRole: 'start', scAngle: 0   }, // red shortcut START
+  /* 34 */ { c: 2,  r: 9,  shape: 'rect'   },
+  /* 35 */ { c: 1,  r: 9,  shape: 'rect'   },
+  /* 36 */ { c: 0,  r: 9,  shape: 'cut-bl' },
+  /* 37 */ { c: 0,  r: 8,  shape: 'rect'   },
+  /* 38 */ { c: 0,  r: 7,  shape: 'rect'   },
+  /* 39 */ { c: 0,  r: 6,  shape: 'rect',   homeArrow: 90  }, // green home entry (RIGHT)
+  /* 40 */ { c: 0,  r: 5,  shape: 'rect'   },
+  /* 41 */ { c: 0,  r: 4,  shape: 'rect'   },
+  /* 42 */ { c: 0,  r: 3,  shape: 'cut-tl' }, // green FIRST_OUTER_IDX
+  /* 43 */ { c: 1,  r: 3,  shape: 'rect'   },
+  /* 44 */ { c: 2,  r: 3,  shape: 'rect'   },
+  /* 45 */ { c: 3,  r: 3,  shape: 'tri-bl', scRole: 'end',   scAngle: 0   }, // red shortcut LANDING
+  /* 46 */ { c: 3,  r: 3,  shape: 'tri-tr', scRole: 'start', scAngle: 90  }, // yellow shortcut START
+  /* 47 */ { c: 3,  r: 2,  shape: 'rect'   },
+  /* 48 */ { c: 3,  r: 1,  shape: 'rect'   },
+  /* 49 */ { c: 3,  r: 0,  shape: 'cut-tl' },
+  /* 50 */ { c: 4,  r: 0,  shape: 'rect'   },
+  /* 51 */ { c: 5,  r: 0,  shape: 'rect'   }
+];
+
+// Home lane tile centers on 13x13 grid (5 tiles per lane; homeIdx=2 sits squarely on the shortcut line!)
+const HOME_STEPS = [1.0, 2.0, 3.0, 3.92, 4.80]; // distance from outer edge (0..12) toward center (6)
+function getHomeCellCenter(seat, homeIdx) {
+  const s = HOME_STEPS[Math.min(4, Math.max(0, homeIdx))];
+  if (seat === 'blue')   return { x: PAD + 6.5 * CELL,       y: PAD + (s + 0.5) * CELL };
+  if (seat === 'red')    return { x: PAD + (12.5 - s) * CELL, y: PAD + 6.5 * CELL };
+  if (seat === 'yellow') return { x: PAD + 6.5 * CELL,       y: PAD + (12.5 - s) * CELL };
+  return                        { x: PAD + (s + 0.5) * CELL, y: PAD + 6.5 * CELL }; // green
+}
+
+// 4 Corner Airport Bases + Takeoff Launch Pads tucked cleanly inside each color's 45° outer corner notch!
 const BAY_LAYOUT = {
-  green:  { bx: PAD + 2,                  by: PAD + 2,                  tx: PAD + 0.5 * CELL,  ty: PAD + 3.56 * CELL, launchAngle: 180, baseRot: 90  },
-  blue:   { bx: PAD + 15 * CELL - BAY_W - 2, by: PAD + 2,               tx: PAD + 11.44 * CELL, ty: PAD + 0.5 * CELL, launchAngle: 270, baseRot: 180 },
-  yellow: { bx: PAD + 2,                  by: PAD + 15 * CELL - BAY_W - 2, tx: PAD + 3.56 * CELL, ty: PAD + 14.5 * CELL, launchAngle: 90,  baseRot: 0   },
-  red:    { bx: PAD + 15 * CELL - BAY_W - 2, by: PAD + 15 * CELL - BAY_W - 2, tx: PAD + 14.5 * CELL, ty: PAD + 11.44 * CELL, launchAngle: 0, baseRot: 270 }
+  green:  { bx: PAD + 2,                   by: PAD + 2,                   tx: PAD + 0.28 * CELL,  ty: PAD + 3.28 * CELL,  launchAngle: 135, baseRot: 90  },
+  blue:   { bx: PAD + 13 * CELL - BAY_W - 2, by: PAD + 2,                 tx: PAD + 9.72 * CELL,  ty: PAD + 0.28 * CELL,  launchAngle: 225, baseRot: 180 },
+  yellow: { bx: PAD + 2,                   by: PAD + 13 * CELL - BAY_W - 2, tx: PAD + 3.28 * CELL, ty: PAD + 12.72 * CELL, launchAngle: 45,  baseRot: 0   },
+  red:    { bx: PAD + 13 * CELL - BAY_W - 2, by: PAD + 13 * CELL - BAY_W - 2, tx: PAD + 12.72 * CELL, ty: PAD + 9.72 * CELL, launchAngle: 315, baseRot: 270 }
 };
 
 const HANGAR_SLOTS = [
-  [0.29, 0.30, '01'],
-  [0.71, 0.30, '02'],
+  [0.29, 0.29, '01'],
+  [0.71, 0.29, '02'],
   [0.29, 0.71, '03'],
   [0.71, 0.71, '04']
 ];
 
 const HOME_ROT = { blue: 180, red: 270, yellow: 0, green: 90 };
 
-// 8 Outer 45° Chamfered Corner Tiles (key = OUTER_PATH index, value = which corner gets chamfered)
-const OUTER_CHAMFER_CORNERS = {
-  49: 'tl', // [4,0]
-  3:  'tr', // [10,0]
-  10: 'tr', // [14,4]
-  16: 'br', // [14,10]
-  23: 'br', // [10,14]
-  29: 'bl', // [4,14]
-  36: 'bl', // [0,10]
-  42: 'tl'  // [0,4]
-};
-
-// 4 Home-Entry Outer Tiles (with bold turn-in arrow pointing into home stretch)
-const HOME_ENTRY_ARROWS = {
-  0:  { angle: 180, seat: 'blue'   }, // [7,0]  -> DOWN into blue home
-  13: { angle: 270, seat: 'red'    }, // [14,7] -> LEFT into red home
-  26: { angle: 0,   seat: 'yellow' }, // [7,14] -> UP into yellow home
-  39: { angle: 90,  seat: 'green'  }  // [0,7]  -> RIGHT into green home
-};
-
-// 4 Exact Flying Shortcut Flight Lanes (100% synced with gameEngine progress 18 -> 30!)
-// angle: 0=UP, 90=RIGHT, 180=DOWN, 270=LEFT
+// 4 Direct Flying Shortcut Corridors (connecting the exact split-triangle inner corners across open airspace!)
 const SHORTCUT_LANES = [
-  { seat: 'yellow', startIdx: 46, endIdx: 6,  start: [4, 3],   end: [10, 3],  cross: [7, 3],  angle: 90,  label: '黄直飞 ▶' },
-  { seat: 'green',  startIdx: 7,  endIdx: 19, start: [11, 4],  end: [11, 10], cross: [11, 7], angle: 180, label: '绿直飞 ▼' },
-  { seat: 'blue',   startIdx: 20, endIdx: 32, start: [10, 11], end: [4, 11],  cross: [7, 11], angle: 270, label: '◀ 蓝直飞' },
-  { seat: 'red',    startIdx: 33, endIdx: 45, start: [3, 10],  end: [3, 4],   cross: [3, 7],  angle: 0,   label: '▲ 红直飞' }
+  { seat: 'yellow', x1: PAD + 4.0 * CELL, y1: PAD + 3.5 * CELL, x2: PAD + 9.0 * CELL, y2: PAD + 3.5 * CELL, angle: 90,  label: '黄直飞 ▶' },
+  { seat: 'green',  x1: PAD + 9.5 * CELL, y1: PAD + 4.0 * CELL, x2: PAD + 9.5 * CELL, y2: PAD + 9.0 * CELL, angle: 180, label: '绿直飞 ▼' },
+  { seat: 'blue',   x1: PAD + 9.0 * CELL, y1: PAD + 9.5 * CELL, x2: PAD + 4.0 * CELL, y2: PAD + 9.5 * CELL, angle: 270, label: '◀ 蓝直飞' },
+  { seat: 'red',    x1: PAD + 3.5 * CELL, y1: PAD + 9.0 * CELL, x2: PAD + 3.5 * CELL, y2: PAD + 4.0 * CELL, angle: 0,   label: '▲ 红直飞' }
 ];
 
-const SHORTCUT_TILE_MAP = new Map();
-for (const sc of SHORTCUT_LANES) {
-  SHORTCUT_TILE_MAP.set(sc.startIdx, { role: 'start', seat: sc.seat, angle: sc.angle });
-  SHORTCUT_TILE_MAP.set(sc.endIdx,   { role: 'end',   seat: sc.seat, angle: sc.angle });
+function getOuterTileCenter(idx) {
+  const t = VISUAL_OUTER[idx];
+  const x = PAD + t.c * CELL;
+  const y = PAD + t.r * CELL;
+  if (t.shape === 'tri-tl') return { x: x + CELL * 0.30, y: y + CELL * 0.30 };
+  if (t.shape === 'tri-tr') return { x: x + CELL * 0.70, y: y + CELL * 0.30 };
+  if (t.shape === 'tri-br') return { x: x + CELL * 0.70, y: y + CELL * 0.70 };
+  if (t.shape === 'tri-bl') return { x: x + CELL * 0.30, y: y + CELL * 0.70 };
+  if (t.shape === 'cut-tl') return { x: x + CELL * 0.58, y: y + CELL * 0.58 };
+  if (t.shape === 'cut-tr') return { x: x + CELL * 0.42, y: y + CELL * 0.58 };
+  if (t.shape === 'cut-br') return { x: x + CELL * 0.42, y: y + CELL * 0.42 };
+  if (t.shape === 'cut-bl') return { x: x + CELL * 0.58, y: y + CELL * 0.42 };
+  return { x: x + CELL * 0.50, y: y + CELL * 0.50 };
 }
-
-// 4 Inner Concave Split-Triangle Corners ([4,4], [10,4], [10,10], [4,10]) matching classic Aeroplane Chess
-const INNER_SPLIT_CORNERS = [
-  { col: 4,  row: 4,  diag: 'tl-br', triA: { seat: 'yellow', angle: 90,  pos: 'tr' }, triB: { seat: 'red',    angle: 0,   pos: 'bl' } },
-  { col: 10, row: 4,  diag: 'tr-bl', triA: { seat: 'yellow', angle: 90,  pos: 'tl' }, triB: { seat: 'green',  angle: 180, pos: 'br' } },
-  { col: 10, row: 10, diag: 'tl-br', triA: { seat: 'green',  angle: 180, pos: 'tr' }, triB: { seat: 'blue',   angle: 270, pos: 'bl' } },
-  { col: 4,  row: 10, diag: 'tr-bl', triA: { seat: 'red',    angle: 0,   pos: 'tl' }, triB: { seat: 'blue',   angle: 270, pos: 'br' } }
-];
-
-function cx(col) { return PAD + col * CELL + CELL / 2; }
-function cy(row) { return PAD + row * CELL + CELL / 2; }
 
 function rrect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -95,20 +142,19 @@ export function getPositionPixel(pos, seat, slot) {
     return { x: bay.tx, y: bay.ty, rot: bay.launchAngle };
   }
   if (pos.zone === 'outer' && pos.outerIdx >= 0) {
-    const [c, r] = OUTER_PATH[pos.outerIdx];
-    const [nc, nr] = OUTER_PATH[(pos.outerIdx + 1) % 52];
-    const dx = nc - c, dy = nr - r;
-    const rot = Math.atan2(dy, dx) * 180 / Math.PI + 90;
-    return { x: cx(c), y: cy(r), rot };
+    const cur = getOuterTileCenter(pos.outerIdx);
+    const nxt = getOuterTileCenter((pos.outerIdx + 1) % 52);
+    const rot = Math.atan2(nxt.y - cur.y, nxt.x - cur.x) * 180 / Math.PI + 90;
+    return { x: cur.x, y: cur.y, rot };
   }
   if (pos.zone === 'home' && pos.homeIdx >= 0) {
-    const lane = HOME_LANES[pos.homeLane || seat];
-    const [c, r] = lane[Math.min(4, Math.max(0, pos.homeIdx))];
-    return { x: cx(c), y: cy(r), rot: HOME_ROT[pos.homeLane || seat] };
+    const lane = pos.homeLane || seat;
+    const c = getHomeCellCenter(lane, pos.homeIdx);
+    return { x: c.x, y: c.y, rot: HOME_ROT[lane] };
   }
-  // Finished pieces park neatly in center finish quadrant
-  const finOffset = { blue: [0, -38], red: [38, 0], yellow: [0, 38], green: [-38, 0] }[seat];
-  const spread = (slot - 1.5) * 13;
+  // Finished pieces park neatly in their finish quadrant
+  const finOffset = { blue: [0, -34], red: [34, 0], yellow: [0, 34], green: [-34, 0] }[seat];
+  const spread = (slot - 1.5) * 12;
   const x = MID + finOffset[0] + (finOffset[0] === 0 ? spread : 0);
   const y = MID + finOffset[1] + (finOffset[1] === 0 ? spread : 0);
   return { x, y, rot: HOME_ROT[seat] };
@@ -123,6 +169,8 @@ export class BoardRenderer {
     this.myPlayerId = null;
     this.targetMode = null;
     this.animPositions = new Map();
+    this.animQueues = new Map(); // pieceId -> [{ x, y, rot, holdUntil }]
+    this.lastTrailSeq = 0;
     this.renderedPieces = [];
   }
 
@@ -147,6 +195,14 @@ export class BoardRenderer {
     this.gameState = gameState;
     this.myPlayerId = myPlayerId;
     this.targetMode = targetMode;
+
+    // Queue visible multi-hop waypoints (walk -> land on same-color -> jump +4 / fly shortcut!)
+    const tr = gameState?.lastMoveTrail;
+    if (tr && tr.seq > this.lastTrailSeq && Array.isArray(tr.waypoints) && tr.waypoints.length >= 3) {
+      this.lastTrailSeq = tr.seq;
+      const pts = tr.waypoints.slice(1).map(wp => getPositionPixel(wp, tr.seat, tr.slot));
+      this.animQueues.set(tr.pieceId, pts);
+    }
   }
 
   hitTestPiece(clientX, clientY) {
@@ -154,7 +210,7 @@ export class BoardRenderer {
     const rect = this.canvas.getBoundingClientRect();
     const x = ((clientX - rect.left) / rect.width) * SIZE;
     const y = ((clientY - rect.top) / rect.height) * SIZE;
-    let best = null, bestDist = 46;
+    let best = null, bestDist = 48;
     for (const item of this.renderedPieces) {
       const d = Math.hypot(x - item.x, y - item.y);
       const bonus = item.selectable ? -14 : 0;
@@ -182,33 +238,21 @@ export class BoardRenderer {
     const tm = this.targetMode;
     const isSwapMode = tm && tm.cardId === 'swap';
 
-    // 1. Luxury Framed Square Aeroplane Chess Table Chassis
+    // 1. Luxury Framed Square Classic Aeroplane Chess Board Chassis
     this._drawBoardFrame(ctx);
 
-    // 2. 4 Corner Colored Airport Bases + Takeoff Double-Arrows
+    // 2. 4 Corner Colored Airport Bases + Corner-Notch Takeoff Launch Pads
     for (const seat of ['green', 'blue', 'yellow', 'red']) {
       this._drawAirportBase(ctx, BAY_LAYOUT[seat], seat, isSwapMode, t);
     }
 
-    // 3. 4 Inner Split-Triangle Shortcut Corners ([4,4], [10,4], [10,10], [4,10])
-    for (const sc of INNER_SPLIT_CORNERS) {
-      this._drawInnerSplitCorner(ctx, sc);
-    }
-
-    // 4. 52 Classic Outer Track Tiles (with 45° chamfered corners, circular white pads & arrows!)
-    OUTER_PATH.forEach(([col, row], idx) => {
+    // 3. 52 Authentic Outer Track Tiles (including the 4 exact split-triangle inner corners & 8 chamfered outer corners!)
+    VISUAL_OUTER.forEach((tile, idx) => {
       const seat = OUTER_COLOR_CYCLE[idx % 4];
-      const chamfer = OUTER_CHAMFER_CORNERS[idx] || null;
-      const homeArrow = HOME_ENTRY_ARROWS[idx] || null;
-      const shortcutMeta = SHORTCUT_TILE_MAP.get(idx) || null;
-      this._drawOuterTile(ctx, PAD + col * CELL, PAD + row * CELL, seat, {
-        chamfer,
-        homeArrow,
-        shortcutMeta
-      }, t);
+      this._drawOuterTile(ctx, tile, seat, t);
     });
 
-    // 5. 20 Home-Stretch Colored Corridors (5 tiles per color with crisp white circular landing pads!)
+    // 4. 20 Home-Stretch Colored Corridors (5 tiles per color, home tile #3 squarely aligned with shortcut path!)
     const convertedLanes = new Set();
     if (st) {
       for (const p of st.players) {
@@ -217,24 +261,18 @@ export class BoardRenderer {
     }
     for (const laneKey of ['blue', 'red', 'yellow', 'green']) {
       const portalGlow = convertedLanes.has(laneKey);
-      this._drawHomeCorridorBackdrop(ctx, laneKey, portalGlow);
-      HOME_LANES[laneKey].forEach(([col, row]) => {
-        this._drawHomeTile(ctx, PAD + col * CELL, PAD + row * CELL, laneKey, {
-          portalGlow,
-          locked: isSwapMode
-        });
-      });
+      this._drawHomeCorridor(ctx, laneKey, portalGlow, isSwapMode);
     }
 
-    // 6. 4 UNMISTAKABLE FLYING SHORTCUT FLIGHT LANES (Drawn across open gaps & crossing home tile #3!)
+    // 5. 4 UNMISTAKABLE FLYING SHORTCUT FLIGHT LANES (straight from inner triangle to inner triangle!)
     for (const lane of SHORTCUT_LANES) {
       this._drawShortcutFlightLane(ctx, lane, t);
     }
 
-    // 7. Classic 4-Arrowhead Center Finish Core (3x3)
+    // 6. Classic 4-Arrowhead Center Finish Core
     this._drawCenterFinishCore(ctx, t);
 
-    // 8. Alliance Energy Tethers between Allied Bases
+    // 7. Alliance Energy Tethers
     if (st && st.alliances && st.alliances.length > 0) {
       for (const al of st.alliances) {
         const b1 = BAY_LAYOUT[al.a], b2 = BAY_LAYOUT[al.b];
@@ -246,7 +284,7 @@ export class BoardRenderer {
       }
     }
 
-    // 9. Draw All Live Pieces
+    // 8. Draw All Live Pieces
     this.renderedPieces = [];
     if (!st) return;
 
@@ -258,7 +296,11 @@ export class BoardRenderer {
 
     const tileBuckets = new Map();
     for (const pc of allPieces) {
-      if (pc.zone === 'outer') {
+      if (pc.zone === 'takeoff') {
+        const k = `t_${pc.seat}`;
+        if (!tileBuckets.has(k)) tileBuckets.set(k, []);
+        tileBuckets.get(k).push(pc.id);
+      } else if (pc.zone === 'outer') {
         const k = `o_${pc.outerIdx}`;
         if (!tileBuckets.has(k)) tileBuckets.set(k, []);
         tileBuckets.get(k).push(pc.id);
@@ -295,24 +337,36 @@ export class BoardRenderer {
     for (const pc of allPieces) {
       const target = getPositionPixel(pc, pc.seat, pc.slot);
       let ox = 0, oy = 0;
-      const bKey = pc.zone === 'outer' ? `o_${pc.outerIdx}` : (pc.zone === 'home' ? `h_${pc.homeLane}_${pc.homeIdx}` : null);
+      const bKey = pc.zone === 'takeoff' ? `t_${pc.seat}` : (pc.zone === 'outer' ? `o_${pc.outerIdx}` : (pc.zone === 'home' ? `h_${pc.homeLane}_${pc.homeIdx}` : null));
       if (bKey && tileBuckets.get(bKey).length > 1) {
         const arr = tileBuckets.get(bKey);
         const idx = arr.indexOf(pc.id);
         const angle = (idx / arr.length) * Math.PI * 2;
-        ox = Math.cos(angle) * 10;
-        oy = Math.sin(angle) * 10;
+        const spreadR = pc.zone === 'takeoff' ? 12 : 10;
+        ox = Math.cos(angle) * spreadR;
+        oy = Math.sin(angle) * spreadR;
       }
-      const tx = target.x + ox, ty = target.y + oy;
+      const finalTx = target.x + ox, finalTy = target.y + oy;
+
+      // Multi-hop waypoint animation (so players VISIBLY see walk -> pause -> same-color jump / shortcut!)
+      let goalX = finalTx, goalY = finalTy, goalRot = target.rot;
+      const q = this.animQueues.get(pc.id);
+      if (q && q.length > 1) {
+        goalX = q[0].x; goalY = q[0].y; goalRot = q[0].rot;
+      }
 
       let cur = this.animPositions.get(pc.id);
       if (!cur) {
-        cur = { x: tx, y: ty, rot: target.rot };
+        cur = { x: finalTx, y: finalTy, rot: target.rot };
         this.animPositions.set(pc.id, cur);
       } else {
-        cur.x += (tx - cur.x) * 0.24;
-        cur.y += (ty - cur.y) * 0.24;
-        cur.rot = target.rot;
+        cur.x += (goalX - cur.x) * 0.24;
+        cur.y += (goalY - cur.y) * 0.24;
+        cur.rot = goalRot;
+        if (q && q.length > 1 && Math.hypot(goalX - cur.x, goalY - cur.y) < 4) {
+          if (!q[0].arrivedAt) q[0].arrivedAt = now;
+          if (now - q[0].arrivedAt > 200) q.shift();
+        }
       }
 
       let selectable = false;
@@ -323,7 +377,7 @@ export class BoardRenderer {
       if (tm) {
         if (tm.cardId === 'move' && pc.ownerId === this.myPlayerId && pc.zone !== 'hangar' && pc.zone !== 'finished') {
           selectable = true; hlColor = '#38bdf8';
-          if (isChosen) label = `支配${tm.stepCount}步`;
+          if (isChosen) label = '已选·11步';
         } else if (tm.cardId === 'swap' && pc.zone === 'outer') {
           selectable = true; hlColor = '#e879f9';
           if (isChosen) label = `已选${tm.chosenIds.indexOf(pc.id) + 1}/2`;
@@ -332,18 +386,22 @@ export class BoardRenderer {
           label = isChosen ? `已选${tm.chosenIds.indexOf(pc.id) + 1}/3` : (pc.zone === 'hangar' ? '可复活' : '');
         } else if (tm.cardId === 'titan' && pc.ownerId === this.myPlayerId && pc.zone !== 'finished' && !pc.isTitan) {
           selectable = true; hlColor = '#facc15';
-          if (isChosen) label = '进化替身';
+          if (isChosen) label = '已选进化';
         } else if (tm.cardId === 'launch' && pc.ownerId === this.myPlayerId && pc.zone === 'hangar' && !pc.evenLaunch) {
           selectable = true; hlColor = '#22d3ee';
-          if (isChosen) label = '绑定偶飞';
+          if (isChosen) label = '已选偶飞';
         } else if (tm.cardId === 'immune' && pc.isTitan && pc.ownerId !== this.myPlayerId) {
           selectable = true; hlColor = '#60a5fa';
-          label = isChosen ? '确认驱散' : '可驱散';
+          label = isChosen ? '已选驱散' : '可驱散';
         }
+      } else if (st.phase === 'MOVE_CARD_STEP' && st.moveCardPieceId === pc.id) {
+        selectable = true;
+        hlColor = '#fde047';
+        label = `移动中·剩${st.moveCardRemaining}步`;
       } else if (legalSet.has(pc.id)) {
         selectable = true;
         hlColor = '#38bdf8';
-        label = pc.zone === 'hangar' ? '点击起飞' : '点击走棋';
+        label = pc.zone === 'hangar' ? '点我起飞' : '点我走棋';
       }
 
       this._drawJet(ctx, cur.x, cur.y, cur.rot, pc.seat, {
@@ -355,15 +413,14 @@ export class BoardRenderer {
         label
       }, t);
 
-      this.renderedPieces.push({ piece: pc, x: cur.x, y: cur.y, r: pc.isTitan ? 40 : 32, selectable });
+      this.renderedPieces.push({ piece: pc, x: cur.x, y: cur.y, r: pc.isTitan ? 42 : 34, selectable });
     }
   }
 
   // ==================== 1. LUXURY SQUARE BOARD FRAME ====================
   _drawBoardFrame(ctx) {
-    // Outer metallic armored bezel
     ctx.save();
-    rrect(ctx, 6, 6, SIZE - 12, SIZE - 12, 24);
+    rrect(ctx, 6, 6, SIZE - 12, SIZE - 12, 22);
     const frameGrad = ctx.createLinearGradient(0, 0, SIZE, SIZE);
     frameGrad.addColorStop(0, '#334155');
     frameGrad.addColorStop(0.5, '#0f172a');
@@ -374,11 +431,11 @@ export class BoardRenderer {
     ctx.lineWidth = 2.6;
     ctx.stroke();
 
-    // Inner bright tactical Aeroplane Chess playing surface
-    rrect(ctx, PAD - 8, PAD - 8, 15 * CELL + 16, 15 * CELL + 16, 16);
+    // Inner bright classic playing surface
+    rrect(ctx, PAD - 6, PAD - 6, 13 * CELL + 12, 13 * CELL + 12, 14);
     const deckGrad = ctx.createRadialGradient(MID, MID, 40, MID, MID, SIZE * 0.56);
     deckGrad.addColorStop(0, '#172a46');
-    deckGrad.addColorStop(0.65, '#0f1e35');
+    deckGrad.addColorStop(0.68, '#0f1f38');
     deckGrad.addColorStop(1, '#091325');
     ctx.fillStyle = deckGrad;
     ctx.fill();
@@ -386,76 +443,52 @@ export class BoardRenderer {
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Subtle radar grid on the 4 open airspace quadrants (so flight shortcut planes pop!)
-    ctx.strokeStyle = 'rgba(148,163,184,0.08)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 15; i++) {
-      const p = PAD + i * CELL;
-      ctx.beginPath(); ctx.moveTo(p, PAD); ctx.lineTo(p, PAD + 15 * CELL); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(PAD, p); ctx.lineTo(PAD + 15 * CELL, p); ctx.stroke();
-    }
-
-    // Highlighted light-tinted tactical airspace field inside the cross (classic Aeroplane Chess open field!)
-    const innerBoxes = [
-      [PAD + 5 * CELL, PAD + 1 * CELL, 5 * CELL, 5 * CELL],
-      [PAD + 9 * CELL, PAD + 5 * CELL, 5 * CELL, 5 * CELL],
-      [PAD + 5 * CELL, PAD + 9 * CELL, 5 * CELL, 5 * CELL],
-      [PAD + 1 * CELL, PAD + 5 * CELL, 5 * CELL, 5 * CELL]
-    ];
-    ctx.fillStyle = 'rgba(226,232,240,0.065)';
-    innerBoxes.forEach(([x, y, w, h]) => { rrect(ctx, x + 2, y + 2, w - 4, h - 4, 8); ctx.fill(); });
+    // Classic light-tinted cross airspace interior (matches reference image's clean inner cross!)
+    ctx.fillStyle = 'rgba(226,232,240,0.08)';
+    rrect(ctx, PAD + 4 * CELL, PAD + 1 * CELL, 5 * CELL, 11 * CELL, 8); ctx.fill();
+    rrect(ctx, PAD + 1 * CELL, PAD + 4 * CELL, 11 * CELL, 5 * CELL, 8); ctx.fill();
     ctx.restore();
   }
 
-  // ==================== 2. CLASSIC COLOR-BLOCKED CORNER AIRPORT BASES ====================
+  // ==================== 2. 4 CORNER COLORED AIRPORT BASES ====================
   _drawAirportBase(ctx, bay, seat, lockHangar, t) {
     const f = FACTION_META[seat];
     const { bx, by, tx, ty, launchAngle } = bay;
     const bcx = bx + BAY_W / 2, bcy = by + BAY_W / 2;
 
     ctx.save();
-    // Base drop shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    rrect(ctx, bx + 4, by + 5, BAY_W, BAY_W, 14);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    rrect(ctx, bx + 4, by + 5, BAY_W, BAY_W, 12); ctx.fill();
 
-    // Vivid classic faction-colored airport hull (unmistakably Aeroplane Chess!)
     const hullGrad = ctx.createLinearGradient(bx, by, bx + BAY_W, by + BAY_W);
     hullGrad.addColorStop(0, f.main);
-    hullGrad.addColorStop(0.55, f.mid);
+    hullGrad.addColorStop(0.58, f.mid);
     hullGrad.addColorStop(1, f.deep);
-    rrect(ctx, bx, by, BAY_W, BAY_W, 14);
+    rrect(ctx, bx, by, BAY_W, BAY_W, 12);
     ctx.fillStyle = hullGrad;
     ctx.fill();
     ctx.strokeStyle = f.hi;
     ctx.lineWidth = 2.6;
     ctx.stroke();
 
-    // Inner deck trim
-    rrect(ctx, bx + 6, by + 6, BAY_W - 12, BAY_W - 12, 10);
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // 4 Classic Crisp White-Rimmed Circular Aircraft Parking Pads!
+    // 4 Crisp White-Rimmed Circular Aircraft Parking Pads
     HANGAR_SLOTS.forEach(([sx, sy, num]) => {
       const px = bx + sx * BAY_W, py = by + sy * BAY_W;
-      ctx.fillStyle = 'rgba(2,6,23,0.45)';
-      ctx.beginPath(); ctx.arc(px + 2, py + 2.5, 25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(2,6,23,0.42)';
+      ctx.beginPath(); ctx.arc(px + 2, py + 2, 24, 0, Math.PI * 2); ctx.fill();
 
-      const pg = ctx.createRadialGradient(px - 5, py - 5, 3, px, py, 25);
-      pg.addColorStop(0, '#f8fafc');
-      pg.addColorStop(0.76, '#dbeafe');
+      const pg = ctx.createRadialGradient(px - 4, py - 4, 2, px, py, 24);
+      pg.addColorStop(0, '#ffffff');
+      pg.addColorStop(0.78, '#e2e8f0');
       pg.addColorStop(1, '#94a3b8');
       ctx.fillStyle = pg;
-      ctx.beginPath(); ctx.arc(px, py, 24.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, 23.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = f.deep;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Inner dark ring so fighter jet silhouettes stand out sharply
       ctx.fillStyle = 'rgba(15,23,42,0.82)';
-      ctx.beginPath(); ctx.arc(px, py, 19.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, 18.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = f.main + 'aa';
       ctx.lineWidth = 1.4;
       ctx.stroke();
@@ -463,50 +496,43 @@ export class BoardRenderer {
       ctx.fillStyle = 'rgba(255,255,255,0.34)';
       ctx.font = 'bold 8.5px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(num, px, py + 15.5);
+      ctx.fillText(num, px, py + 15);
     });
 
-    // Faction Airport Name Badge
-    ctx.fillStyle = 'rgba(2,6,23,0.86)';
+    // Faction Label Badge
+    ctx.fillStyle = 'rgba(2,6,23,0.88)';
     ctx.strokeStyle = f.hi;
     ctx.lineWidth = 1.2;
-    rrect(ctx, bcx - 36, by + BAY_W - 18, 72, 16, 8);
+    rrect(ctx, bcx - 34, by + BAY_W - 16, 68, 15, 7.5);
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 9.5px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(f.cn + '基地', bcx, by + BAY_W - 6.5);
+    ctx.fillText(f.cn + '基地', bcx, by + BAY_W - 5);
 
-    // Classic Takeoff Launch Pad + Directional Double-Arrow pointing straight onto FIRST_OUTER_IDX!
+    // Classic Takeoff Launch Pad tucked cleanly in the 45° outer corner notch!
     ctx.save();
     ctx.translate(tx, ty);
     const pulse = 1 + 0.06 * Math.sin(t * 4);
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = f.hi;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-    const tpg = ctx.createRadialGradient(-3, -3, 2, 0, 0, 14);
+    const tpg = ctx.createRadialGradient(-2, -2, 2, 0, 0, 13);
     tpg.addColorStop(0, f.hi);
     tpg.addColorStop(0.6, f.main);
     tpg.addColorStop(1, f.mid);
     ctx.fillStyle = tpg;
-    ctx.beginPath(); ctx.arc(0, 0, 13.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
 
-    // Directional takeoff arrow pointing toward first tile
     ctx.save();
     ctx.rotate(launchAngle * Math.PI / 180);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(0, -9.5);
-    ctx.lineTo(7, 2.5);
-    ctx.lineTo(2.8, 2.5);
-    ctx.lineTo(2.8, 8.5);
-    ctx.lineTo(-2.8, 8.5);
-    ctx.lineTo(-2.8, 2.5);
-    ctx.lineTo(-7, 2.5);
-    ctx.closePath();
+    ctx.moveTo(0, -8); ctx.lineTo(6, 2); ctx.lineTo(2.4, 2); ctx.lineTo(2.4, 7);
+    ctx.lineTo(-2.4, 7); ctx.lineTo(-2.4, 2); ctx.lineTo(-6, 2); ctx.closePath();
     ctx.fill();
     ctx.restore();
     ctx.restore();
@@ -515,85 +541,55 @@ export class BoardRenderer {
       ctx.fillStyle = 'rgba(127,29,29,0.94)';
       ctx.strokeStyle = '#f87171';
       ctx.lineWidth = 1.6;
-      rrect(ctx, bcx - 42, bcy - 13, 84, 26, 13);
+      rrect(ctx, bcx - 40, bcy - 12, 80, 24, 12);
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fecaca';
-      ctx.font = '900 11px "PingFang SC", sans-serif';
+      ctx.font = '900 10.5px "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('🔒 基地禁换', bcx, bcy + 4);
     }
     ctx.restore();
   }
 
-  // ==================== 3. 4 INNER SPLIT-TRIANGLE SHORTCUT CORNERS ====================
-  _drawInnerSplitCorner(ctx, sc) {
-    const x = PAD + sc.col * CELL;
-    const y = PAD + sc.row * CELL;
-    const w = CELL;
-
-    const drawTri = (pts, seat, arrowAngle, centroid) => {
-      const f = FACTION_META[seat];
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      ctx.lineTo(pts[1][0], pts[1][1]);
-      ctx.lineTo(pts[2][0], pts[2][1]);
-      ctx.closePath();
-      const g = ctx.createLinearGradient(x, y, x + w, y + w);
-      g.addColorStop(0, f.main);
-      g.addColorStop(1, f.mid);
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // White circular arrow badge inside the triangle (exact classic Aeroplane Chess look!)
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath(); ctx.arc(centroid[0], centroid[1], 8.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = f.deep;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      this._drawSmallArrow(ctx, centroid[0], centroid[1], arrowAngle, 5.5, f.mid);
-      ctx.restore();
-    };
-
-    if (sc.diag === 'tl-br') {
-      // Upper-right triangle (triA) & Lower-left triangle (triB)
-      drawTri([[x, y], [x + w, y], [x + w, y + w]], sc.triA.seat, sc.triA.angle, [x + w * 0.68, y + w * 0.32]);
-      drawTri([[x, y], [x + w, y + w], [x, y + w]], sc.triB.seat, sc.triB.angle, [x + w * 0.32, y + w * 0.68]);
-    } else {
-      // Upper-left triangle (triA) & Lower-right triangle (triB)
-      drawTri([[x, y], [x + w, y], [x, y + w]], sc.triA.seat, sc.triA.angle, [x + w * 0.32, y + w * 0.32]);
-      drawTri([[x + w, y], [x + w, y + w], [x, y + w]], sc.triB.seat, sc.triB.angle, [x + w * 0.68, y + w * 0.68]);
-    }
-  }
-
-  // ==================== 4. CLASSIC OUTER TILES (WITH 45° CHAMFERED CORNERS & WHITE PADS) ====================
-  _drawOuterTile(ctx, x, y, seat, opts, t) {
-    const { chamfer, homeArrow, shortcutMeta } = opts;
+  // ==================== 3. 52 CLASSIC OUTER TILES (INCLUDING EXACT SPLIT INNER CORNERS!) ====================
+  _drawOuterTile(ctx, tile, seat, t) {
     const f = FACTION_META[seat];
-    const p = 1.8;
+    const x = PAD + tile.c * CELL;
+    const y = PAD + tile.r * CELL;
+    const p = 1.6;
     const tx = x + p, ty = y + p, tw = CELL - p * 2;
-    const cut = tw * 0.48;
+    const shape = tile.shape;
 
     ctx.save();
-    // Build tile path (standard rounded rect OR classic 45° chamfered Aeroplane Chess corner!)
-    if (chamfer) {
-      ctx.beginPath();
-      if (chamfer === 'tl') {
-        ctx.moveTo(tx + cut, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx + tw, ty + tw); ctx.lineTo(tx, ty + tw); ctx.lineTo(tx, ty + cut);
-      } else if (chamfer === 'tr') {
-        ctx.moveTo(tx, ty); ctx.lineTo(tx + tw - cut, ty); ctx.lineTo(tx + tw, ty + cut); ctx.lineTo(tx + tw, ty + tw); ctx.lineTo(tx, ty + tw);
-      } else if (chamfer === 'br') {
-        ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx + tw, ty + tw - cut); ctx.lineTo(tx + tw - cut, ty + tw); ctx.lineTo(tx, ty + tw);
-      } else { // 'bl'
-        ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx + tw, ty + tw); ctx.lineTo(tx + cut, ty + tw); ctx.lineTo(tx, ty + tw - cut);
-      }
-      ctx.closePath();
+    ctx.beginPath();
+    if (shape === 'tri-tl') {
+      // Upper-left 45° triangle of square (diag top-right to bottom-left)
+      ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx, ty + tw);
+    } else if (shape === 'tri-tr') {
+      // Upper-right 45° triangle of square (diag top-left to bottom-right)
+      ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx + tw, ty + tw);
+    } else if (shape === 'tri-br') {
+      // Lower-right 45° triangle of square (diag top-right to bottom-left)
+      ctx.moveTo(tx + tw, ty); ctx.lineTo(tx + tw, ty + tw); ctx.lineTo(tx, ty + tw);
+    } else if (shape === 'tri-bl') {
+      // Lower-left 45° triangle of square (diag top-left to bottom-right)
+      ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty + tw); ctx.lineTo(tx, ty + tw);
+    } else if (shape === 'cut-tl') {
+      // Outer 45° corner triangle (cut off top-left half)
+      ctx.moveTo(tx + tw, ty); ctx.lineTo(tx + tw, ty + tw); ctx.lineTo(tx, ty + tw);
+    } else if (shape === 'cut-tr') {
+      // Outer 45° corner triangle (cut off top-right half)
+      ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty + tw); ctx.lineTo(tx, ty + tw);
+    } else if (shape === 'cut-br') {
+      // Outer 45° corner triangle (cut off bottom-right half)
+      ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx, ty + tw);
+    } else if (shape === 'cut-bl') {
+      // Outer 45° corner triangle (cut off bottom-left half)
+      ctx.moveTo(tx, ty); ctx.lineTo(tx + tw, ty); ctx.lineTo(tx + tw, ty + tw);
     } else {
       rrect(ctx, tx, ty, tw, tw, 6);
     }
+    ctx.closePath();
 
     const g = ctx.createLinearGradient(tx, ty, tx + tw, ty + tw);
     g.addColorStop(0, f.hi);
@@ -601,11 +597,11 @@ export class BoardRenderer {
     g.addColorStop(1, f.mid);
     ctx.fillStyle = g;
     ctx.fill();
-    ctx.strokeStyle = shortcutMeta ? '#ffffff' : 'rgba(15,23,42,0.92)';
-    ctx.lineWidth = shortcutMeta ? 2.2 : 1.8;
+    ctx.strokeStyle = tile.scRole ? '#ffffff' : 'rgba(15,23,42,0.92)';
+    ctx.lineWidth = tile.scRole ? 2.1 : 1.8;
     ctx.stroke();
 
-    // Classic glossy top highlight
+    // Glossy sheen
     ctx.save();
     ctx.clip();
     const sheen = ctx.createLinearGradient(tx, ty, tx, ty + tw * 0.45);
@@ -615,189 +611,153 @@ export class BoardRenderer {
     ctx.fillRect(tx, ty, tw, tw * 0.45);
     ctx.restore();
 
-    // Shift circular pad slightly away from 45° chamfer edge so it sits visually centered
-    let cxo = 0, cyo = 0;
-    if (chamfer === 'tl') { cxo = 3.5; cyo = 3.5; }
-    else if (chamfer === 'tr') { cxo = -3.5; cyo = 3.5; }
-    else if (chamfer === 'br') { cxo = -3.5; cyo = -3.5; }
-    else if (chamfer === 'bl') { cxo = 3.5; cyo = -3.5; }
+    // Compute pad center (strictly aligned with piece landing center!)
+    let tcx = x + CELL * 0.5, tcy = y + CELL * 0.5;
+    let padR = 16.5;
+    if (shape === 'tri-tl')      { tcx = x + CELL * 0.30; tcy = y + CELL * 0.30; padR = 11.5; }
+    else if (shape === 'tri-tr') { tcx = x + CELL * 0.70; tcy = y + CELL * 0.30; padR = 11.5; }
+    else if (shape === 'tri-br') { tcx = x + CELL * 0.70; tcy = y + CELL * 0.70; padR = 11.5; }
+    else if (shape === 'tri-bl') { tcx = x + CELL * 0.30; tcy = y + CELL * 0.70; padR = 11.5; }
+    else if (shape === 'cut-tl') { tcx = x + CELL * 0.64; tcy = y + CELL * 0.64; padR = 13.5; }
+    else if (shape === 'cut-tr') { tcx = x + CELL * 0.36; tcy = y + CELL * 0.64; padR = 13.5; }
+    else if (shape === 'cut-br') { tcx = x + CELL * 0.36; tcy = y + CELL * 0.36; padR = 13.5; }
+    else if (shape === 'cut-bl') { tcx = x + CELL * 0.64; tcy = y + CELL * 0.36; padR = 13.5; }
 
-    const tcx = x + CELL / 2 + cxo;
-    const tcy = y + CELL / 2 + cyo;
-    const padR = chamfer ? 12.5 : 14.5;
-
-    // Classic Crisp White Landing Circle (instantly recognizable Aeroplane Chess pad!)
-    ctx.fillStyle = 'rgba(248,250,252,0.92)';
+    // Classic Crisp White Landing Circle!
+    ctx.fillStyle = 'rgba(248,250,252,0.95)';
     ctx.beginPath(); ctx.arc(tcx, tcy, padR, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = f.deep;
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Home-stretch turn-in arrow (progress 50 entry!)
-    if (homeArrow) {
-      this._drawSmallArrow(ctx, tcx, tcy, homeArrow.angle, 8.5, f.mid);
+    // Home-stretch turn-in arrow
+    if (tile.homeArrow !== undefined) {
+      this._drawSmallArrow(ctx, tcx, tcy, tile.homeArrow, 9.5, f.mid);
     }
 
-    // Shortcut START or END unmistakable directional marker inside the tile!
-    if (shortcutMeta) {
-      const pulse = 0.85 + 0.15 * Math.sin(t * 5);
-      ctx.save();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.2;
-      ctx.globalAlpha = pulse;
-      ctx.beginPath(); ctx.arc(tcx, tcy, padR + 2.5, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-
-      if (shortcutMeta.role === 'start') {
-        // Bold solid takeoff arrow pointing straight down the flying shortcut!
-        this._drawSmallArrow(ctx, tcx, tcy, shortcutMeta.angle, 9.2, f.mid);
-      } else {
-        // Landing target chevron + dot showing "LAND HERE!"
-        this._drawSmallArrow(ctx, tcx, tcy, shortcutMeta.angle, 8.2, f.deep);
+    // Shortcut START/END arrow right inside the inner split-triangle tile (EXACTLY like reference image!)
+    if (tile.scRole) {
+      if (tile.scRole === 'start') {
+        ctx.save();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.8 + 0.2 * Math.sin(t * 5);
+        ctx.beginPath(); ctx.arc(tcx, tcy, padR + 2.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
       }
+      this._drawSmallArrow(ctx, tcx, tcy, tile.scAngle, 7.6, tile.scRole === 'start' ? f.mid : f.deep);
     }
-
     ctx.restore();
   }
 
-  // ==================== 5. CONTINUOUS HOME-STRETCH CORRIDORS ====================
-  _drawHomeCorridorBackdrop(ctx, laneKey, portalGlow) {
+  // ==================== 4. CONTINUOUS HOME-STRETCH CORRIDORS ====================
+  _drawHomeCorridor(ctx, laneKey, portalGlow, locked) {
     const f = FACTION_META[laneKey];
-    const cells = HOME_LANES[laneKey];
-    const c0 = cells[0], c4 = cells[4];
-    const minC = Math.min(c0[0], c4[0]), maxC = Math.max(c0[0], c4[0]);
-    const minR = Math.min(c0[1], c4[1]), maxR = Math.max(c0[1], c4[1]);
-    const x = PAD + minC * CELL + 1.5;
-    const y = PAD + minR * CELL + 1.5;
-    const w = (maxC - minC + 1) * CELL - 3;
-    const h = (maxR - minR + 1) * CELL - 3;
+    const c0 = getHomeCellCenter(laneKey, 0);
+    const c4 = getHomeCellCenter(laneKey, 4);
+    const isVert = (laneKey === 'blue' || laneKey === 'yellow');
+    const padHalf = CELL * 0.46;
+
+    const x = isVert ? (c0.x - padHalf) : (Math.min(c0.x, c4.x) - padHalf);
+    const y = isVert ? (Math.min(c0.y, c4.y) - padHalf) : (c0.y - padHalf);
+    const w = isVert ? (padHalf * 2) : (Math.abs(c4.x - c0.x) + padHalf * 2);
+    const h = isVert ? (Math.abs(c4.y - c0.y) + padHalf * 2) : (padHalf * 2);
 
     ctx.save();
     rrect(ctx, x, y, w, h, 8);
-    ctx.fillStyle = portalGlow ? '#4338ca' : f.mid;
-    ctx.fill();
-    ctx.strokeStyle = portalGlow ? '#a5b4fc' : f.hi;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  _drawHomeTile(ctx, x, y, seat, opts = {}) {
-    const { portalGlow = false, locked = false } = opts;
-    const f = FACTION_META[seat];
-    const tcx = x + CELL / 2, tcy = y + CELL / 2;
-
-    ctx.save();
-    const p = 3;
-    rrect(ctx, x + p, y + p, CELL - p * 2, CELL - p * 2, 6);
-    const g = ctx.createLinearGradient(x, y, x + CELL, y + CELL);
-    if (portalGlow) {
-      g.addColorStop(0, '#818cf8'); g.addColorStop(1, '#312e81');
-    } else {
-      g.addColorStop(0, f.hi); g.addColorStop(0.45, f.main); g.addColorStop(1, f.mid);
-    }
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    if (portalGlow) { g.addColorStop(0, '#818cf8'); g.addColorStop(1, '#312e81'); }
+    else            { g.addColorStop(0, f.main); g.addColorStop(1, f.mid); }
     ctx.fillStyle = g;
     ctx.fill();
-
-    // Crisp classic white circular landing pad
-    ctx.fillStyle = 'rgba(248,250,252,0.94)';
-    ctx.beginPath(); ctx.arc(tcx, tcy, 14.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = portalGlow ? '#312e81' : f.deep;
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = portalGlow ? '#c7d2fe' : f.hi;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    // Subtle directional chevron guiding toward finish core
-    this._drawSmallArrow(ctx, tcx, tcy, HOME_ROT[seat], 5.5, portalGlow ? '#4f46e5' : f.main + '66');
+    for (let i = 0; i < 5; i++) {
+      const c = getHomeCellCenter(laneKey, i);
+      ctx.fillStyle = 'rgba(248,250,252,0.95)';
+      ctx.beginPath(); ctx.arc(c.x, c.y, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = portalGlow ? '#312e81' : f.deep;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
 
-    if (locked) {
-      ctx.fillStyle = 'rgba(127,29,29,0.88)';
-      ctx.beginPath(); ctx.arc(tcx, tcy, 10, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fecaca';
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('🔒', tcx, tcy + 3.5);
+      this._drawSmallArrow(ctx, c.x, c.y, HOME_ROT[laneKey], 6, portalGlow ? '#4f46e5' : f.main + '66');
+
+      if (locked) {
+        ctx.fillStyle = 'rgba(127,29,29,0.88)';
+        ctx.beginPath(); ctx.arc(c.x, c.y, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fecaca';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🔒', c.x, c.y + 3.5);
+      }
     }
     ctx.restore();
   }
 
-  // ==================== 6. UNMISTAKABLE FLYING SHORTCUT FLIGHT LANES (起飞点 ━━✈━━✈━━▶ 落点!) ====================
+  // ==================== 5. 4 UNMISTAKABLE FLYING SHORTCUT FLIGHT LANES ====================
   _drawShortcutFlightLane(ctx, lane, t) {
     const f = FACTION_META[lane.seat];
-    const sx = cx(lane.start[0]), sy = cy(lane.start[1]);
-    const ex = cx(lane.end[0]),   ey = cy(lane.end[1]);
-    const dx = ex - sx, dy = ey - sy;
+    const { x1, y1, x2, y2, angle, label } = lane;
+    const dx = x2 - x1, dy = y2 - y1;
     const len = Math.hypot(dx, dy);
     const ux = dx / len, uy = dy / len;
 
-    // Start & end right at the inner edges of the exact start tile and exact landing tile!
-    const x1 = sx + ux * (CELL * 0.44);
-    const y1 = sy + uy * (CELL * 0.44);
-    const x2 = ex - ux * (CELL * 0.48);
-    const y2 = ey - uy * (CELL * 0.48);
-
     ctx.save();
-    // 1. Dark contrast backing strip so the dotted flight line pops cleanly even across the home lane!
+    // Dark contrast backing so the dotted flight line stands out cleanly even over the crossed home tile!
     ctx.strokeStyle = 'rgba(2, 6, 23, 0.72)';
     ctx.lineWidth = 11;
     ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1 + ux * 4, y1 + uy * 4); ctx.lineTo(x2 - ux * 10, y2 - uy * 10); ctx.stroke();
 
-    // 2. Glowing faction-colored aura
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = `rgba(${f.rgb[0]},${f.rgb[1]},${f.rgb[2]},0.48)`;
     ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1 + ux * 4, y1 + uy * 4); ctx.lineTo(x2 - ux * 10, y2 - uy * 10); ctx.stroke();
     ctx.restore();
 
-    // 3. Classic Aeroplane Chess bold dashed flight track marching strictly from START -> END!
+    // Animated dashed flight track marching strictly from START triangle -> LANDING triangle!
     ctx.strokeStyle = f.hi;
-    ctx.lineWidth = 4.2;
-    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 4.4;
+    ctx.setLineDash([9, 6]);
     ctx.lineDashOffset = -t * 36;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1 + ux * 4, y1 + uy * 4); ctx.lineTo(x2 - ux * 10, y2 - uy * 10); ctx.stroke();
     ctx.setLineDash([]);
 
-    // 4. Crisp Arrowhead pointing directly into the exact landing tile!
+    // Crisp Arrival Arrowhead pointing directly into the exact landing triangle!
     ctx.save();
-    ctx.translate(x2 + ux * 5, y2 + uy * 5);
-    ctx.rotate(lane.angle * Math.PI / 180);
+    ctx.translate(x2 - ux * 5, y2 - uy * 5);
+    ctx.rotate(angle * Math.PI / 180);
     ctx.fillStyle = f.hi;
     ctx.strokeStyle = '#020617';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.lineTo(8.5, 5);
-    ctx.lineTo(0, 2);
-    ctx.lineTo(-8.5, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.moveTo(0, -10); ctx.lineTo(8.5, 5); ctx.lineTo(0, 2); ctx.lineTo(-8.5, 5); ctx.closePath();
+    ctx.fill(); ctx.stroke();
     ctx.restore();
 
-    // 5. TWO iconic directional colored Mini-Planes along the two open stretches (just like the reference image!)
+    // TWO classic directional mini-planes flying along the left/right (or top/bottom) open airspace!
     for (const frac of [0.24, 0.74]) {
-      const px = sx + dx * frac;
-      const py = sy + dy * frac;
-      this._drawShortcutMiniPlane(ctx, px, py, lane.angle, f);
+      this._drawShortcutMiniPlane(ctx, x1 + dx * frac, y1 + dy * frac, angle, f);
     }
 
-    // 6. Start-point "起飞" micro-badge & End-point "落点" ring cue so players instantly read "从哪飞到哪"!
-    const isHoriz = (lane.angle === 90 || lane.angle === 270);
-    const labelOffX = isHoriz ? 0 : (lane.seat === 'green' ? 25 : -25);
-    const labelOffY = isHoriz ? (lane.seat === 'yellow' ? -18 : 18) : 0;
-    const lx = sx + dx * 0.24 + labelOffX;
-    const ly = sy + dy * 0.24 + labelOffY;
-    ctx.fillStyle = 'rgba(2,6,23,0.9)';
+    // Crisp micro-tag showing which color flies along this route
+    const isHoriz = (angle === 90 || angle === 270);
+    const labelOffX = isHoriz ? 0 : (lane.seat === 'green' ? 28 : -28);
+    const labelOffY = isHoriz ? (lane.seat === 'yellow' ? -20 : 20) : 0;
+    const lx = x1 + dx * 0.24 + labelOffX;
+    const ly = y1 + dy * 0.24 + labelOffY;
+    ctx.fillStyle = 'rgba(2,6,23,0.92)';
     ctx.strokeStyle = f.main;
-    ctx.lineWidth = 1.2;
-    rrect(ctx, lx - 24, ly - 8.5, 48, 17, 8.5);
+    ctx.lineWidth = 1.3;
+    rrect(ctx, lx - 26, ly - 9, 52, 18, 9);
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = f.hi;
-    ctx.font = '900 9.5px "PingFang SC", sans-serif';
+    ctx.font = '900 10px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(lane.label, lx, ly + 3.2);
-
+    ctx.fillText(label, lx, ly + 3.5);
     ctx.restore();
   }
 
@@ -806,33 +766,21 @@ export class BoardRenderer {
     ctx.translate(x, y);
     ctx.rotate(angleDeg * Math.PI / 180);
 
-    // Shadow
-    ctx.fillStyle = 'rgba(2,6,23,0.75)';
-    ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(2,6,23,0.78)';
+    ctx.beginPath(); ctx.arc(0, 0, 13.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = f.hi;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Crisp mini-fighter plane pointing strictly in flight direction (UP in local coords)
     ctx.fillStyle = f.main;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.lineTo(2.4, -3);
-    ctx.lineTo(9.5, 2.5);
-    ctx.lineTo(9.5, 5.2);
-    ctx.lineTo(2.4, 3.2);
-    ctx.lineTo(4.2, 8.5);
-    ctx.lineTo(0, 6.8);
-    ctx.lineTo(-4.2, 8.5);
-    ctx.lineTo(-2.4, 3.2);
-    ctx.lineTo(-9.5, 5.2);
-    ctx.lineTo(-9.5, 2.5);
-    ctx.lineTo(-2.4, -3);
+    ctx.moveTo(0, -10.5); ctx.lineTo(2.5, -3); ctx.lineTo(10, 2.5); ctx.lineTo(10, 5.2);
+    ctx.lineTo(2.5, 3.2); ctx.lineTo(4.4, 8.8); ctx.lineTo(0, 7); ctx.lineTo(-4.4, 8.8);
+    ctx.lineTo(-2.5, 3.2); ctx.lineTo(-10, 5.2); ctx.lineTo(-10, 2.5); ctx.lineTo(-2.5, -3);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.fill(); ctx.stroke();
     ctx.restore();
   }
 
@@ -854,12 +802,12 @@ export class BoardRenderer {
     ctx.restore();
   }
 
-  // ==================== 7. CLASSIC 4-ARROWHEAD CENTER FINISH CORE ====================
+  // ==================== 6. CLASSIC 4-ARROWHEAD CENTER FINISH CORE ====================
   _drawCenterFinishCore(ctx, t) {
-    const ex = PAD + 6 * CELL, ey = PAD + 6 * CELL, ew = 3 * CELL;
+    const ew = 2.35 * CELL; // ~132px crisp iconic center diamond/square!
+    const ex = MID - ew / 2, ey = MID - ew / 2;
     ctx.save();
 
-    // Outer frame
     rrect(ctx, ex, ey, ew, ew, 10);
     ctx.fillStyle = '#0f172a';
     ctx.fill();
@@ -867,12 +815,11 @@ export class BoardRenderer {
     ctx.lineWidth = 2.6;
     ctx.stroke();
 
-    // 4 Iconic Colored Finish Triangles meeting cleanly at the center X!
     const quads = [
-      { pts: [[ex + 3, ey + 3], [ex + ew - 3, ey + 3], [MID, MID]],           seat: 'blue',   ax: MID,      ay: ey + 24,      ang: 180 },
-      { pts: [[ex + ew - 3, ey + 3], [ex + ew - 3, ey + ew - 3], [MID, MID]], seat: 'red',    ax: ex + ew - 24, ay: MID,      ang: 270 },
-      { pts: [[ex + ew - 3, ey + ew - 3], [ex + 3, ey + ew - 3], [MID, MID]], seat: 'yellow', ax: MID,      ay: ey + ew - 24, ang: 0   },
-      { pts: [[ex + 3, ey + ew - 3], [ex + 3, ey + 3], [MID, MID]],           seat: 'green',  ax: ex + 24,  ay: MID,          ang: 90  }
+      { pts: [[ex + 3, ey + 3], [ex + ew - 3, ey + 3], [MID, MID]],           seat: 'blue',   ax: MID,          ay: ey + 21,      ang: 180 },
+      { pts: [[ex + ew - 3, ey + 3], [ex + ew - 3, ey + ew - 3], [MID, MID]], seat: 'red',    ax: ex + ew - 21, ay: MID,          ang: 270 },
+      { pts: [[ex + ew - 3, ey + ew - 3], [ex + 3, ey + ew - 3], [MID, MID]], seat: 'yellow', ax: MID,          ay: ey + ew - 21, ang: 0   },
+      { pts: [[ex + 3, ey + ew - 3], [ex + 3, ey + 3], [MID, MID]],           seat: 'green',  ax: ex + 21,      ay: MID,          ang: 90  }
     ];
     for (const q of quads) {
       const f = FACTION_META[q.seat];
@@ -882,51 +829,33 @@ export class BoardRenderer {
       ctx.lineTo(q.pts[2][0], q.pts[2][1]);
       ctx.closePath();
       const g = ctx.createLinearGradient(q.pts[0][0], q.pts[0][1], MID, MID);
-      g.addColorStop(0, f.main);
-      g.addColorStop(1, f.mid);
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      g.addColorStop(0, f.main); g.addColorStop(1, f.mid);
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
 
-      // White directional arrow inside each finish arrowhead (just like classic Aeroplane Chess!)
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath(); ctx.arc(q.ax, q.ay, 10, 0, Math.PI * 2); ctx.fill();
-      this._drawSmallArrow(ctx, q.ax, q.ay, q.ang, 6.2, f.mid);
+      ctx.fillStyle = 'rgba(255,255,255,0.94)';
+      ctx.beginPath(); ctx.arc(q.ax, q.ay, 9.5, 0, Math.PI * 2); ctx.fill();
+      this._drawSmallArrow(ctx, q.ax, q.ay, q.ang, 6, f.mid);
     }
 
-    // Compact glowing Star-Gate center emblem so all 4 colored arrowheads remain prominent!
-    const cg = ctx.createRadialGradient(MID, MID, 4, MID, MID, 28);
-    cg.addColorStop(0, '#e0f2fe');
-    cg.addColorStop(0.4, '#0284c7');
-    cg.addColorStop(1, '#082f49');
+    const cg = ctx.createRadialGradient(MID, MID, 4, MID, MID, 25);
+    cg.addColorStop(0, '#e0f2fe'); cg.addColorStop(0.4, '#0284c7'); cg.addColorStop(1, '#082f49');
     ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.arc(MID, MID, 26, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#bae6fd';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(MID, MID, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 2.2; ctx.stroke();
 
-    ctx.save();
-    ctx.translate(MID, MID);
-    ctx.rotate(t * 0.7);
-    ctx.strokeStyle = 'rgba(224,242,254,0.8)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
+    ctx.save(); ctx.translate(MID, MID); ctx.rotate(t * 0.7);
+    ctx.strokeStyle = 'rgba(224,242,254,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 12.5px "PingFang SC", sans-serif';
+    ctx.font = '900 12px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#0284c7';
-    ctx.shadowBlur = 8;
-    ctx.fillText('终点', MID, MID + 4.5);
-    ctx.shadowBlur = 0;
+    ctx.fillText('终点', MID, MID + 4);
     ctx.restore();
   }
 
-  // ==================== 8. ENERGY BEAMS (ALLIANCE / SWAP / REWIND) ====================
+  // ==================== 7. ENERGY BEAMS ====================
   _drawBeam(ctx, x1, y1, x2, y2, col, labelText, t) {
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - 36;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -944,21 +873,20 @@ export class BoardRenderer {
     }
   }
 
-  // ==================== 9. 3D-SHADED TOP-DOWN FIGHTER JET PIECES ====================
+  // ==================== 8. 3D-SHADED TOP-DOWN FIGHTER JETS ====================
   _drawJet(ctx, x, y, rotDeg, seat, opts, t) {
     const { isTitan = false, hasEven = false, highlight = false, hlColor = '#38bdf8', mini = false, label = '' } = opts;
     const f = FACTION_META[seat];
-    const sc = mini ? 0.62 : (isTitan ? 1.48 : 1.06);
+    const sc = mini ? 0.64 : (isTitan ? 1.52 : 1.12);
 
     ctx.save(); ctx.translate(x, y);
     if (highlight) {
-      const r = (isTitan ? 35 : 24) * (0.94 + 0.08 * Math.sin(t * 7));
+      const r = (isTitan ? 36 : 25) * (0.94 + 0.08 * Math.sin(t * 7));
       ctx.save(); ctx.strokeStyle = hlColor; ctx.lineWidth = 3.2; ctx.setLineDash([6, 4]);
       ctx.shadowColor = hlColor; ctx.shadowBlur = 14;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
 
-    // Offset floating shadow
     ctx.save(); ctx.translate(isTitan ? 7 : 4.5, isTitan ? 9 : 5.5); ctx.rotate(rotDeg * Math.PI / 180); ctx.scale(sc, sc);
     ctx.fillStyle = 'rgba(2,6,18,0.62)';
     ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(5, -6); ctx.lineTo(18, 5); ctx.lineTo(18, 10); ctx.lineTo(6, 7); ctx.lineTo(9, 15); ctx.lineTo(0, 12); ctx.lineTo(-9, 15); ctx.lineTo(-6, 7); ctx.lineTo(-18, 10); ctx.lineTo(-18, 5); ctx.lineTo(-5, -6); ctx.closePath(); ctx.fill(); ctx.restore();
@@ -1028,9 +956,9 @@ export class BoardRenderer {
     if (label && !mini) {
       ctx.fillStyle = 'rgba(2,6,23,0.94)'; ctx.strokeStyle = hlColor; ctx.lineWidth = 1.2;
       const tw = Math.max(54, label.length * 10.5 + 14);
-      rrect(ctx, -tw / 2, 21, tw, 17, 8.5); ctx.fill(); ctx.stroke();
+      rrect(ctx, -tw / 2, 22, tw, 17, 8.5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ffffff'; ctx.font = 'bold 9.5px "PingFang SC", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(label, 0, 32.5);
+      ctx.fillText(label, 0, 33.5);
     }
     ctx.restore();
   }

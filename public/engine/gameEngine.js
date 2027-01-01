@@ -1,4 +1,4 @@
-// Authoritative Server Game Engine for Superpower Aeroplane Chess (超能力飞行棋)
+﻿// Authoritative Server Game Engine for Superpower Aeroplane Chess (超能力飞行棋)
 import {
   SEAT_ORDER, FACTION_META, CARD_DEFS, WHEEL_SECTORS,
   FIRST_OUTER_IDX, PREV_FACTION, SHORTCUT_CROSS_HOME,
@@ -47,6 +47,9 @@ export class GameRoom {
     this.lastDice = null;
     this.lastRollSource = 'dice'; // 'dice' | 'wheel'
     this.pendingSteps = 0;
+    this.moveCardRemaining = 0;
+    this.moveCardPieceId = null;
+    this.lastMoveTrail = null;
     this.extraRollEarned = false;
     this.skillUsedThisTurn = false;
     this.pendingCardPlay = null; // { cardId, playerId, params, immuneStack:[], expiresAt }
@@ -205,6 +208,7 @@ export class GameRoom {
     // Initialize 4 pieces per player in hangar
     this.players.forEach((p, idx) => {
       p.hand = hands[idx];
+      p.prepReady = Boolean(p.isAI);
       p.wheelCharges = 0;
       p.portalConverted = false;
       p.stats = { bombs: 0, skillsUsed: 0, sixes: 0 };
@@ -230,19 +234,43 @@ export class GameRoom {
     this.pendingBombDefenses = [];
     this.pendingCardPlay = null;
     this.activeCardSelection = null;
+    this.moveCardRemaining = 0;
+    this.moveCardPieceId = null;
+    this.lastMoveTrail = null;
     this.pauseState = null;
     this.winnerSeat = null;
     this.rankings = [];
 
-    this.addLog(`【系统】${n}人星际对战正式开始！每人已一次性发放 ${handSize} 张超能力卡${n <= 2 ? '（2人局已移除结盟卡）' : ''}`, '#facc15');
-    this.emitEvent('BROADCAST', {
-      title: `🚀 ${n} 人星际超能力飞行棋正式开战！`,
-      subtitle: `每人已一次性发放 ${handSize} 张超能力卡，祝各位指挥官制霸星门！`,
-      color: '#38bdf8'
-    });
-
-    this.beginTurn(false);
+    this.addLog(`【系统】${n}人星际对战已发牌！每人已发放 ${handSize} 张超能力卡，请先记忆手牌并点击「准备好了」`, '#facc15');
+    this.phase = 'PREP_READY';
+    this.phaseDeadline = null;
+    this.sync();
     return { ok: true };
+  }
+
+  confirmPrepReady(playerId) {
+    if (this.phase !== 'PREP_READY') return { ok: true };
+    const p = this.getPlayerById(playerId);
+    if (!p) return { error: '玩家不存在' };
+    if (!p.prepReady) {
+      p.prepReady = true;
+      this.addLog(`✅ 【${p.name}】已记住手牌，准备就绪！`, '#34d399');
+    }
+    const allReady = this.players.every(x => x.prepReady);
+    if (allReady) {
+      const n = this.players.length;
+      const handSize = getInitialHandSize(n);
+      this.addLog(`🚀 全员准备就绪，${n}人星际超能力飞行棋正式开战！`, '#38bdf8');
+      this.emitEvent('BROADCAST', {
+        title: `🚀 ${n} 人星际超能力飞行棋正式开战！`,
+        subtitle: `全员准备就绪（每人 ${handSize} 张超能力卡），祝各位指挥官制霸星门！`,
+        color: '#38bdf8'
+      });
+      this.beginTurn(false);
+    } else {
+      this.sync();
+    }
+    return { ok: true, allReady };
   }
 
   // ==================== TURN STATE MACHINE ====================
@@ -300,6 +328,8 @@ export class GameRoom {
     }
     this.extraRollEarned = false;
     this.pendingSteps = 0;
+    this.moveCardRemaining = 0;
+    this.moveCardPieceId = null;
     this.activeCardSelection = null;
 
     // Ask skill card before rolling (only if not extra-roll and player has usable active cards!)
@@ -443,21 +473,24 @@ export class GameRoom {
     // 1. Takeoff from hangar
     if (piece.zone === 'hangar') {
       if (isMoveCard) return null; // Move card applies to on-board pieces
-      const canLaunch = (rawSteps === 6) || (rawSteps >= 7) || (piece.evenLaunch && rawSteps % 2 === 0);
+      // Strictly ONLY 6 launches normal pieces (even from Quantum Wheel! >6 CANNOT launch);
+      // 出行卡 (evenLaunch) allows 2, 4, or 6!
+      const canLaunch = (rawSteps === 6) || (piece.evenLaunch && (rawSteps === 2 || rawSteps === 4 || rawSteps === 6));
       if (!canLaunch) return null;
-      if (this.hasOwnPieceAt(piece.seat, 'takeoff', -1, null, -1, piece.id)) return null;
+      // Rolling 6 ALWAYS allows choosing ANY hangar piece to launch onto the takeoff pad!
       return {
         pieceId: piece.id,
         action: 'takeoff',
         finalPos: { zone: 'takeoff', progress: 0, outerIdx: -1, homeLane: piece.seat, homeIdx: -1 },
-        pathCoords: [],
+        waypoints: [{ zone: 'takeoff', progress: 0, outerIdx: -1, homeLane: piece.seat, homeIdx: -1 }],
         jumped: false,
         shortcut: false,
-        shortcutCross: null
+        shortcutCross: null,
+        jumpBlocked: false
       };
     }
 
-    // 2. Effective steps (Titan 2x before entering final 6 tiles!)
+    // 2. Effective steps (Titan 2x before entering final 6 tiles, except Move Card which uses exact 11 steps!)
     const isBeforeFinal6 = (piece.zone === 'takeoff' || piece.zone === 'outer');
     let steps = rawSteps;
     if (piece.isTitan && isBeforeFinal6 && !isMoveCard) {
@@ -483,7 +516,6 @@ export class GameRoom {
           zone = 'home';
           homeLane = targetHomeLane;
           homeIdx = 0;
-          // If Titan entered final 6 tiles mid-move, remaining steps count 1-for-1 (cap bonus nicely)
         } else {
           progress += 1;
         }
@@ -494,48 +526,68 @@ export class GameRoom {
             zone = 'finished';
             progress = 56;
           } else {
-            // Exceeded finish -> bounce back!
             dir = -1;
             homeIdx = 4;
           }
         } else if (homeIdx < 0) {
-          // Bounced all the way back to entrance -> go forward again
           dir = 1;
           homeIdx = 1;
         }
       }
     }
 
-    let outerIdx = (zone === 'outer') ? getOuterIndex(piece.seat, progress) : -1;
+    const computeOuter = (prog) => ((FIRST_OUTER_IDX[piece.seat] + prog - 1) % 52 + 52) % 52;
+    let outerIdx = (zone === 'outer') ? computeOuter(progress) : -1;
+    const waypoints = [{ zone, progress, outerIdx, homeLane, homeIdx }];
     let jumped = false;
     let shortcut = false;
     let shortcutCross = null;
+    let jumpBlocked = false;
 
-    // 4. Same-color jump (+4) & Flying Shortcut (18 -> 30) on outer track!
-    if (zone === 'outer' && progress < entryProgress) {
+    // 4. Same-color jump (+4) & Flying Shortcut (18 -> 30 -> +4 to 34) on outer track!
+    if (zone === 'outer' && progress >= 1 && progress < entryProgress) {
       const tileCol = getTileColor(outerIdx);
       if (tileCol === piece.seat) {
         if (progress === 18 && entryProgress > 30) {
-          // Direct Flying Shortcut!
+          // Direct Flying Shortcut 18 -> 30, then classic +4 jump 30 -> 34!
           progress = 30;
-          outerIdx = getOuterIndex(piece.seat, progress);
+          outerIdx = computeOuter(progress);
           shortcut = true;
           shortcutCross = SHORTCUT_CROSS_HOME[piece.seat];
+          waypoints.push({ zone, progress, outerIdx, homeLane, homeIdx });
+          if (progress + 4 <= entryProgress) {
+            const candProg = progress + 4;
+            const candOuter = computeOuter(candProg);
+            if (!this.hasOwnPieceAt(piece.seat, 'outer', candOuter, null, -1, piece.id)) {
+              progress = candProg;
+              outerIdx = candOuter;
+              jumped = true;
+              waypoints.push({ zone, progress, outerIdx, homeLane, homeIdx });
+            } else {
+              jumpBlocked = true;
+            }
+          }
         } else if (progress === 14 && entryProgress > 30) {
-          // Classic double chain: +4 jump to 18 -> fly shortcut to 30!
+          // Classic double chain: +4 jump 14 -> 18 -> fly shortcut 18 -> 30!
+          const midOuter = computeOuter(18);
+          waypoints.push({ zone, progress: 18, outerIdx: midOuter, homeLane, homeIdx });
           progress = 30;
-          outerIdx = getOuterIndex(piece.seat, progress);
+          outerIdx = computeOuter(progress);
           jumped = true;
           shortcut = true;
           shortcutCross = SHORTCUT_CROSS_HOME[piece.seat];
+          waypoints.push({ zone, progress, outerIdx, homeLane, homeIdx });
         } else if (progress + 4 <= entryProgress) {
           // Standard +4 same-color jump (avoid self-stacking!)
           const candProg = progress + 4;
-          const candOuter = getOuterIndex(piece.seat, candProg);
+          const candOuter = computeOuter(candProg);
           if (!this.hasOwnPieceAt(piece.seat, 'outer', candOuter, null, -1, piece.id)) {
             progress = candProg;
             outerIdx = candOuter;
             jumped = true;
+            waypoints.push({ zone, progress, outerIdx, homeLane, homeIdx });
+          } else {
+            jumpBlocked = true;
           }
         }
       }
@@ -553,9 +605,11 @@ export class GameRoom {
       action: 'move',
       effectiveSteps: steps,
       finalPos: { zone, progress, outerIdx, homeLane, homeIdx },
+      waypoints,
       jumped,
       shortcut,
-      shortcutCross
+      shortcutCross,
+      jumpBlocked
     };
   }
 
@@ -583,13 +637,21 @@ export class GameRoom {
     const prevPos = clonePosition(piece);
     piece.lastPos = prevPos;
 
-    // Apply destination
+    // Apply destination + record visible multi-hop trail for client animation
     Object.assign(piece, sim.finalPos);
+    this.lastMoveTrail = {
+      seq: ++this.eventSeq,
+      pieceId: piece.id,
+      seat: piece.seat,
+      slot: piece.slot,
+      waypoints: [prevPos, ...(sim.waypoints || [sim.finalPos])]
+    };
 
     let extraNotes = [];
     if (sim.action === 'takeoff') extraNotes.push('弹射起飞');
     if (sim.jumped) extraNotes.push('同色跳格+4');
-    if (sim.shortcut) extraNotes.push('飞跃星际捷径');
+    if (sim.shortcut) extraNotes.push('飞跃直飞航线');
+    if (sim.jumpBlocked) extraNotes.push('前方同色格有己机停留');
     if (piece.zone === 'finished') extraNotes.push('🏁 抵达星门终点！');
 
     this.addLog(`✈️ 【${cur.name}】${sim.action === 'takeoff' ? '起飞' : `移动 ${sim.effectiveSteps || steps} 格`}${extraNotes.length ? '（' + extraNotes.join(' · ') + '）' : ''}`, FACTION_META[cur.seat].glow);
@@ -648,8 +710,64 @@ export class GameRoom {
       }
     }
 
-    this.finishTurnStep();
-    return { ok: true };
+    if (!isMoveCard) {
+      this.finishTurnStep();
+    }
+    return { ok: true, sim };
+  }
+
+  // ==================== SEGMENTED 11-STEP MOVE CARD EXECUTION ====================
+  getMoveCardLegalSteps(player) {
+    if (this.phase !== 'MOVE_CARD_STEP' || this.moveCardRemaining <= 0) return [];
+    const pc = player.pieces.find(x => x.id === this.moveCardPieceId);
+    if (!pc || pc.zone === 'hangar' || pc.zone === 'finished') return [];
+    const legal = [];
+    for (let s = 1; s <= this.moveCardRemaining; s++) {
+      if (this.simulatePieceMove(pc, s, true)) legal.push(s);
+    }
+    return legal;
+  }
+
+  executeMoveCardSegment(playerId, rawSteps) {
+    const cur = this.getCurrentPlayer();
+    if (!cur || cur.id !== playerId) return { error: '还没轮到你行动' };
+    if (this.phase !== 'MOVE_CARD_STEP' || this.moveCardRemaining <= 0) return { error: '当前不在移动卡分段行进阶段' };
+
+    const steps = Math.round(Number(rawSteps));
+    if (!Number.isInteger(steps) || steps < 1 || steps > this.moveCardRemaining) {
+      return { error: `分段步数必须在 1~${this.moveCardRemaining} 之间` };
+    }
+
+    const piece = cur.pieces.find(x => x.id === this.moveCardPieceId);
+    if (!piece || piece.zone === 'hangar' || piece.zone === 'finished') {
+      this.moveCardRemaining = 0;
+      this.moveCardPieceId = null;
+      this.finishTurnStep();
+      return { ok: true };
+    }
+
+    const res = this.executeMove(playerId, piece.id, true, steps);
+    if (res.error) return res;
+    if (this.phase === 'FINISHED') return { ok: true };
+
+    this.moveCardRemaining -= steps;
+
+    // Must use all 11 steps unless piece reached Finish or no legal segment exists!
+    const nextLegal = this.getMoveCardLegalSteps(cur);
+    if (this.moveCardRemaining <= 0 || piece.zone === 'finished' || nextLegal.length === 0) {
+      const doneMsg = piece.zone === 'finished'
+        ? `🏁 【${cur.name}】通过移动卡抵达终点，移动卡结算完成！`
+        : `✅ 【${cur.name}】移动卡 11 步全部支配完毕！`;
+      this.addLog(doneMsg, '#38bdf8');
+      this.moveCardRemaining = 0;
+      this.moveCardPieceId = null;
+      this.finishTurnStep();
+      return { ok: true, remaining: 0 };
+    }
+
+    this.addLog(`⚡ 【${cur.name}】移动卡剩余 ${this.moveCardRemaining} 步，可继续分段行进！`, '#7dd3fc');
+    this.sync();
+    return { ok: true, remaining: this.moveCardRemaining };
   }
 
   attemptBomb(attackerPlayer, attackerPiece, attackerPrevPos, victimPiece) {
@@ -868,10 +986,12 @@ export class GameRoom {
     switch (cardId) {
       case 'move': {
         const pc = player.pieces.find(x => x.id === params.pieceId);
-        const steps = Number(params.steps);
         if (!pc || pc.zone === 'hangar' || pc.zone === 'finished') return { error: '请选择己方场上 1 颗棋子' };
-        if (!Number.isInteger(steps) || steps < 1 || steps > 11) return { error: '步数必须在 1~11 之间' };
-        if (!this.simulatePieceMove(pc, steps, true)) return { error: '该步数落点已有己方棋子（不可叠机）' };
+        let anyLegal = false;
+        for (let s = 1; s <= 11; s++) {
+          if (this.simulatePieceMove(pc, s, true)) { anyLegal = true; break; }
+        }
+        if (!anyLegal) return { error: '该战机目前没有合法的移动步数' };
         return { ok: true };
       }
       case 'wheel':
@@ -1001,8 +1121,19 @@ export class GameRoom {
     const { cardId, params } = play;
 
     if (cardId === 'move') {
-      // Move 1 own piece 1..11 steps with NO bombing (can trigger jump/shortcut!)
-      this.executeMove(actor.id, params.pieceId, true, Number(params.steps));
+      // Enter segmented 11-step MOVE_CARD_STEP phase (must use all 11 steps, can split to chain jumps/shortcuts, NO bombing!)
+      this.phase = 'MOVE_CARD_STEP';
+      this.moveCardRemaining = 11;
+      this.moveCardPieceId = params.pieceId;
+      this.phaseDeadline = null;
+      this.addLog(`⚡ 【${actor.name}】的【移动卡】生效！共 11 步可分段行进（全程免炸，可触发同色跳格与直飞）！`, '#38bdf8');
+      this.emitEvent('BROADCAST', {
+        title: `⚡ 【${actor.name}】开启 11 步分段移动！`,
+        subtitle: '可自由分段行进触发同色跳格/直飞，须走完 11 步（全程免炸）',
+        color: '#38bdf8',
+        img: 'card_move'
+      });
+      this.sync();
       return;
     }
 
@@ -1025,11 +1156,15 @@ export class GameRoom {
       if (p1 && p2 && p1.zone === 'outer' && p2.zone === 'outer') {
         const pos1 = clonePosition(p1), pos2 = clonePosition(p2);
         p1.lastPos = pos1; p2.lastPos = pos2;
-        // Recompute progress relative to each piece's own faction start so they keep walking properly!
+        // Recompute progress relative to each piece's own faction start (wrap >50 safely so jumps & home entry never break!)
         p1.outerIdx = pos2.outerIdx;
-        p1.progress = ((pos2.outerIdx - FIRST_OUTER_IDX[p1.seat] + 52) % 52) + 1;
+        let pr1 = ((pos2.outerIdx - FIRST_OUTER_IDX[p1.seat] + 52) % 52) + 1;
+        if (pr1 > 50) pr1 -= 52;
+        p1.progress = pr1;
         p2.outerIdx = pos1.outerIdx;
-        p2.progress = ((pos1.outerIdx - FIRST_OUTER_IDX[p2.seat] + 52) % 52) + 1;
+        let pr2 = ((pos1.outerIdx - FIRST_OUTER_IDX[p2.seat] + 52) % 52) + 1;
+        if (pr2 > 50) pr2 -= 52;
+        p2.progress = pr2;
         const n1 = this.getPlayerById(p1.ownerId)?.name || p1.seat;
         const n2 = this.getPlayerById(p2.ownerId)?.name || p2.seat;
         this.addLog(`🌀 【${actor.name}】发动【替换卡】，瞬间互换了【${n1}】与【${n2}】的战机位置！`, '#c084fc');
@@ -1267,6 +1402,10 @@ export class GameRoom {
       lastDice: this.lastDice,
       lastRollSource: this.lastRollSource,
       pendingSteps: this.pendingSteps,
+      moveCardRemaining: this.moveCardRemaining,
+      moveCardPieceId: this.moveCardPieceId,
+      moveCardLegalSteps: (viewer && cur && viewer.id === cur.id && this.phase === 'MOVE_CARD_STEP') ? this.getMoveCardLegalSteps(cur) : [],
+      lastMoveTrail: this.lastMoveTrail,
       extraRollEarned: this.extraRollEarned,
       skillUsedThisTurn: this.skillUsedThisTurn,
       legalMovePieceIds,
@@ -1291,6 +1430,7 @@ export class GameRoom {
         isAI: p.isAI,
         connected: p.connected,
         ready: p.ready,
+        prepReady: Boolean(p.prepReady),
         handCount: p.hand.length,
         hand: p.id === viewerId ? p.hand : undefined, // ANTI-CHEAT: Never leak opponents' cards!
         wheelCharges: p.wheelCharges,

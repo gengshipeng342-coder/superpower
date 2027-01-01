@@ -79,6 +79,25 @@ export function stepAIBots(room) {
     return;
   }
 
+  if (room.phase === 'MOVE_CARD_STEP') {
+    const legal = room.getMoveCardLegalSteps(cur);
+    if (legal.length === 0) return;
+    const pc = cur.pieces.find(x => x.id === room.moveCardPieceId);
+    // Smart AI segmented Move Card: prefer finishing > shortcut > same-color jump (shortest steps to chain!) > max steps!
+    let bestStep = legal[legal.length - 1], bestScore = -999;
+    for (const s of legal) {
+      const sim = room.simulatePieceMove(pc, s, true);
+      if (!sim) continue;
+      let score = s * 1.2;
+      if (sim.finalPos.zone === 'finished') score += 600;
+      if (sim.shortcut) score += 260 - s * 5;
+      else if (sim.jumped) score += 120 - s * 6; // Prefer shortest hop to trigger same-color jump and save remaining steps!
+      if (score > bestScore) { bestScore = score; bestStep = s; }
+    }
+    room.executeMoveCardSegment(cur.id, bestStep);
+    return;
+  }
+
   if (room.phase === 'MOVE_SELECT') {
     const moves = room.getLegalMoves(cur, room.pendingSteps, false);
     if (moves.length === 0) {
@@ -130,18 +149,13 @@ function chooseAICardPlay(room, ai) {
     return { uid: wheelCard.uid, params: {} };
   }
 
-  // Priority 4: Move card (pick piece that can reach finish or advance furthest)
+  // Priority 4: Move card (pick furthest on-board piece)
   const moveCard = ai.hand.find(c => c.cardId === 'move');
   if (moveCard && room.canPlayerUseCardNow(ai, 'move')) {
-    for (const pc of ai.pieces) {
-      if (pc.zone === 'hangar' || pc.zone === 'finished') continue;
-      for (let s = 11; s >= 1; s--) {
-        const sim = room.simulatePieceMove(pc, s, true);
-        if (sim && (sim.finalPos.zone === 'finished' || sim.shortcut || s >= 9)) {
-          return { uid: moveCard.uid, params: { pieceId: pc.id, steps: s } };
-        }
-      }
-    }
+    const target = ai.pieces
+      .filter(pc => pc.zone !== 'hangar' && pc.zone !== 'finished')
+      .sort((a, b) => b.progress - a.progress)[0];
+    if (target) return { uid: moveCard.uid, params: { pieceId: target.id } };
   }
 
   // Priority 5: Swap own lagging outer piece with leading enemy outer piece

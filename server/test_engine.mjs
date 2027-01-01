@@ -10,6 +10,8 @@ function makeRoom(playerCount = 4) {
   }
   const res = room.startGame('p0');
   assert.equal(res.ok, true);
+  assert.equal(room.phase, 'PREP_READY', '开局必须先进入手牌记忆准备阶段');
+  room.confirmPrepReady('p0');
   return room;
 }
 
@@ -19,6 +21,17 @@ function makeRoom(playerCount = 4) {
   assert.equal(r2.players[0].hand.length, 8);
   assert.equal(r2.players[1].hand.length, 8);
   assert.equal(r2.players.flatMap(p => p.hand).some(c => c.cardId === 'ally'), false, '2人局必须移出结盟卡');
+
+  // Verify 2 human players MUST BOTH confirm ready before game starts!
+  const rPrep = new GameRoom('8888', () => {});
+  rPrep.addPlayer({ id: 'h1', name: '玩家A', isAI: false });
+  rPrep.addPlayer({ id: 'h2', name: '玩家B', isAI: false });
+  rPrep.startGame('h1');
+  assert.equal(rPrep.phase, 'PREP_READY');
+  rPrep.confirmPrepReady('h1');
+  assert.equal(rPrep.phase, 'PREP_READY', '只有1人准备时不能提前开局');
+  rPrep.confirmPrepReady('h2');
+  assert.notEqual(rPrep.phase, 'PREP_READY', '全员确认准备后正式开局');
 
   const r3 = makeRoom(3);
   r3.players.forEach(p => assert.equal(p.hand.length, 6));
@@ -53,18 +66,37 @@ function makeRoom(playerCount = 4) {
   r.executeMove(p0.id, pc0.id, false);
   assert.equal(pc0.zone, 'takeoff');
 
-  // No self-stacking: pc1 cannot take off onto occupied takeoff pad!
-  assert.equal(r.simulatePieceMove(p0.pieces[1], 6, false), null, '起飞点已有己方棋子时不允许叠机');
+  // Rolling 6 ALWAYS allows choosing ANY hangar piece to launch (even when pc0 is already on takeoff!)
+  assert.equal(r.simulatePieceMove(p0.pieces[1], 6, false).action, 'takeoff', '掷6必须允许任选停机坪内战机起飞');
+
+  // Wheel > 6 (e.g. 7, 8, 12) MUST NOT launch hangar pieces!
+  assert.equal(r.simulatePieceMove(p0.pieces[1], 7, false), null, '转盘大于6不能起飞普通棋子');
+  assert.equal(r.simulatePieceMove(p0.pieces[1], 8, false), null, '转盘8点不能起飞普通棋子');
+  assert.equal(r.simulatePieceMove(p0.pieces[1], 12, false), null, '转盘12点不能起飞普通棋子');
+
+  // On outer track, no self-stacking is still enforced!
+  pc0.zone = 'outer'; pc0.progress = 5; pc0.outerIdx = getOuterIndex(pc0.seat, 5);
+  p0.pieces[1].zone = 'outer'; p0.pieces[1].progress = 3; p0.pieces[1].outerIdx = getOuterIndex(pc0.seat, 3);
+  assert.equal(r.simulatePieceMove(p0.pieces[1], 2, false), null, '外圈主赛道不允许己方叠机');
+
+  // Same-color jump & shortcut: 6 -> 10, 18 -> 30 -> 34!
+  p0.pieces[2].zone = 'takeoff'; p0.pieces[2].progress = 0;
+  const sim6 = r.simulatePieceMove(p0.pieces[2], 6, false);
+  assert.equal(sim6.finalPos.progress, 10, '起飞后掷6落自身同色格必须跳+4至10');
+  assert.equal(sim6.jumped, true);
+  p0.pieces[2].zone = 'outer'; p0.pieces[2].progress = 15; p0.pieces[2].outerIdx = getOuterIndex(pc0.seat, 15);
+  const sim18 = r.simulatePieceMove(p0.pieces[2], 3, false);
+  assert.equal(sim18.shortcut, true);
+  assert.equal(sim18.finalPos.progress, 34, '直飞18->30后自身同色继续跳+4至34');
 
   // Bomb pc0 back to hangar -> evenLaunch must STILL be true!
-  pc0.zone = 'outer'; pc0.progress = 5; pc0.outerIdx = getOuterIndex(pc0.seat, 5);
   const enemy = r.players[1];
   const ep = enemy.pieces[0];
   ep.zone = 'outer'; ep.outerIdx = pc0.outerIdx;
   r.attemptBomb(enemy, ep, { zone: 'outer', outerIdx: 1 }, pc0);
   assert.equal(pc0.zone, 'hangar');
   assert.equal(pc0.evenLaunch, true, '被炸回基地后仍保留偶数出行');
-  console.log('PASS 2: 出行卡永久偶飞（被炸保留）+ 己方不可叠机校验通过');
+  console.log('PASS 2: 掷6任意起飞 + 转盘>6禁飞 + 同色跳格/直飞连跳 + 出行卡永久偶飞校验通过');
 }
 
 // 3. 替身卡 (permanent invincible + 2x speed) & 免疫卡主动驱散
@@ -99,23 +131,47 @@ function makeRoom(playerCount = 4) {
   console.log('PASS 3: 替身卡永久无敌/双倍速 + 免疫卡主动驱散校验通过');
 }
 
-// 4. 移动卡 (11 steps, no bombing, coexists with enemy) & 替换卡 (outer only, hangar/home locked)
+// 4. 移动卡 (分段走完 11 步，分段可触发同色跳格与直飞，全程免炸共存) & 替换卡 (outer only, hangar/home locked)
 {
   const r = makeRoom(4);
   const p0 = r.getCurrentPlayer();
   const p1 = r.players[1];
   const pc0 = p0.pieces[0];
   const ep0 = p1.pieces[0];
-  pc0.zone = 'outer'; pc0.progress = 1; pc0.outerIdx = getOuterIndex(pc0.seat, 1);
-  // Put enemy exactly 5 steps ahead
-  const targetOuter = getOuterIndex(pc0.seat, 6);
-  ep0.zone = 'outer'; ep0.progress = 10; ep0.outerIdx = targetOuter;
+  pc0.zone = 'takeoff'; pc0.progress = 0; pc0.outerIdx = -1;
+  // Put enemy at progress=14 (where segment 2 jumps to!) -> must coexist with ZERO bombing!
+  const targetOuter14 = getOuterIndex(pc0.seat, 14);
+  ep0.zone = 'outer'; ep0.progress = 10; ep0.outerIdx = targetOuter14;
 
   p0.hand = [{ uid: 'u_move', cardId: 'move' }];
   r.phase = 'SKILL_ASK'; r.skillUsedThisTurn = false;
-  assert.equal(r.playActiveCard(p0.id, 'u_move', { pieceId: pc0.id, steps: 5 }).ok, true);
+  assert.equal(r.playActiveCard(p0.id, 'u_move', { pieceId: pc0.id }).ok, true);
   r.resolveImmuneWindow();
-  assert.equal(ep0.zone, 'outer', '移动卡期间不能轰炸，敌机和平共存');
+  assert.equal(r.phase, 'MOVE_CARD_STEP');
+  assert.equal(r.moveCardRemaining, 11);
+
+  // Segment 1: 2 steps -> progress 2 (own color!) -> jumps +4 to progress 6 (9 steps left!)
+  assert.equal(r.executeMoveCardSegment(p0.id, 2).ok, true);
+  assert.equal(pc0.progress, 6, '移动卡第1段走2格落同色格跳至6');
+  assert.equal(r.moveCardRemaining, 9);
+  assert.equal(r.phase, 'MOVE_CARD_STEP', '未走完11步前必须继续留在移动卡分段阶段');
+
+  // Segment 2: 4 steps -> progress 10 (own color!) -> jumps +4 to progress 14 (coexists with enemy, 5 steps left!)
+  assert.equal(r.executeMoveCardSegment(p0.id, 4).ok, true);
+  assert.equal(pc0.progress, 14, '移动卡第2段走4格落同色格跳至14');
+  assert.equal(ep0.zone, 'outer', '移动卡全程不能轰炸，敌机和平共存');
+  assert.equal(r.moveCardRemaining, 5);
+
+  // Segment 3: 4 steps -> progress 18 (shortcut!) -> flies 30 -> jumps +4 to 34 (1 step left!)
+  assert.equal(r.executeMoveCardSegment(p0.id, 4).ok, true);
+  assert.equal(pc0.progress, 34, '移动卡第3段走4格触发直飞18->30->34');
+  assert.equal(r.moveCardRemaining, 1);
+
+  // Segment 4: final 1 step -> progress 35, all 11 steps spent -> turn finishes!
+  assert.equal(r.executeMoveCardSegment(p0.id, 1).ok, true);
+  assert.equal(pc0.progress, 35);
+  assert.equal(r.moveCardRemaining, 0);
+  assert.notEqual(r.phase, 'MOVE_CARD_STEP', '走完11步后移动卡结束并流转回合');
 
   // Swap card rejects hangar & home stretch, accepts 2 outer pieces
   r.turnIdx = 0; r.phase = 'SKILL_ASK'; r.skillUsedThisTurn = false;
@@ -127,7 +183,7 @@ function makeRoom(playerCount = 4) {
   r.resolveImmuneWindow();
   assert.equal(pc0.outerIdx, before2);
   assert.equal(ep0.outerIdx, before1);
-  console.log('PASS 4: 移动卡免炸共存 + 替换卡禁区锁定与外圈互换校验通过');
+  console.log('PASS 4: 移动卡11步分段连跳免炸 + 替换卡禁区锁定与外圈互换校验通过');
 }
 
 // 5. 私密5秒反弹卡 (invisible to others, triggers PAUSED_VFX & counter-bombs attacker!) + 时光倒流复活

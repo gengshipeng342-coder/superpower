@@ -1,6 +1,7 @@
 // Superpower Aeroplane Chess (超能力飞行棋) Online Multiplayer Server
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attachWebSocketServer } from './wsServer.mjs';
@@ -52,13 +53,35 @@ function sendError(ws, message) {
   if (ws && !ws.closed) ws.sendJSON({ type: 'ERROR', message });
 }
 
-// HTTP Server (Static SPA + /shared/constants.mjs + /api/rooms)
+function getLanIPs() {
+  const nets = os.networkInterfaces();
+  const list = [];
+  for (const [name, addrs] of Object.entries(nets)) {
+    if (!addrs) continue;
+    if (/vmware|virtual|vbox|clash|tun|tap|loopback|wsl|docker|vethernet/i.test(name)) continue;
+    for (const a of addrs) {
+      if (a.family !== 'IPv4' || a.internal) continue;
+      if (a.address.startsWith('169.254.') || a.address.startsWith('198.18.')) continue;
+      list.push({ name, ip: a.address });
+    }
+  }
+  return list;
+}
+
+// HTTP Server (Static SPA + /shared/constants.mjs + /api/health + /api/lan)
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
   if (urlPath === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+    return;
+  }
+
+  if (urlPath === '/api/lan') {
+    const ips = getLanIPs();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ port: PORT, urls: ips.map(x => `http://${x.ip}:${PORT}`) }));
     return;
   }
 
@@ -151,6 +174,10 @@ attachWebSocketServer(server, (ws) => {
         res = room.startGame(meta.playerId);
         if (res?.error) sendError(ws, res.error);
         break;
+      case 'CONFIRM_PREP_READY':
+        res = room.confirmPrepReady(meta.playerId);
+        if (res?.error) sendError(ws, res.error);
+        break;
       case 'RETURN_LOBBY':
         if (meta.playerId === room.hostId) {
           room.phase = 'LOBBY';
@@ -181,6 +208,10 @@ attachWebSocketServer(server, (ws) => {
         break;
       case 'MOVE_PIECE':
         res = room.executeMove(meta.playerId, msg.pieceId, false);
+        if (res?.error) sendError(ws, res.error);
+        break;
+      case 'MOVE_CARD_STEP':
+        res = room.executeMoveCardSegment(meta.playerId, msg.steps);
         if (res?.error) sendError(ws, res.error);
         break;
       case 'BOMB_DEFENSE':
@@ -231,7 +262,15 @@ setInterval(() => {
 }, 1350);
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n🚀 超能力飞行棋联机服务端已启动!`);
-  console.log(`   本机访问：http://localhost:${PORT}`);
-  console.log(`   局域网联机：将你的本机局域网 IP:${PORT} 发给好友即可同房开黑！\n`);
+  const lan = getLanIPs();
+  console.log(`\n🚀 超能力飞行棋 · 局域网联机服务端已启动!`);
+  console.log(`   电脑本机打开：http://localhost:${PORT}`);
+  if (lan.length > 0) {
+    for (const item of lan) {
+      console.log(`   📱 手机/平板同Wi-Fi打开（${item.name}）：http://${item.ip}:${PORT}`);
+    }
+  } else {
+    console.log(`   📱 手机/平板同Wi-Fi打开：http://<你的电脑局域网IP>:${PORT}`);
+  }
+  console.log(`   （游玩期间请勿关闭此窗口）\n`);
 });
