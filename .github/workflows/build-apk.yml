@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: true
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -49,11 +53,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VER="v2.${{ github.run_number }}"
+          APK_NAME="superpower-ludo-${VER}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
           cp android/app/build/outputs/apk/debug/app-debug.apk "superpower-ludo.apk"
+          NOTES="最新版本 ${VER}（提交 ${{ github.sha }}）：包含 17 张超清星际舰桥美术、2x2 四玩家免滚动网格、13x13 正宗飞行棋盘与直飞航线、跨子 11 步分段移动卡、严格顺序回合与单次中文语音播报。直接点下方 ${APK_NAME} 安装即可！"
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest "superpower-ludo.apk" --clobber
+            gh release edit latest --title "超能力飞行棋 · 超清星际版 (${VER})" --notes "$NOTES"
+            gh release upload latest "$APK_NAME" "superpower-ludo.apk" --clobber
           else
-            gh release create latest "superpower-ludo.apk" \
-              --title "超能力飞行棋 · 安卓最新版 (APK)" \
-              --notes "直接点击下方 superpower-ludo.apk 即可下载安装（免登录、免解压），支持单机离线AI与局域网同Wi-Fi联机！"
+            gh release create latest "$APK_NAME" "superpower-ludo.apk" \
+              --title "超能力飞行棋 · 超清星际版 (${VER})" \
+              --notes "$NOTES"
           fi
