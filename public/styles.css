@@ -41,7 +41,7 @@ input, button { font-family: inherit; }
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   border-radius: 9px; font-weight: 800; font-size: 12px; padding: 7px 12px;
   cursor: pointer; border: 1px solid transparent; transition: filter 0.15s ease, transform 0.12s ease;
-  white-space: nowrap;
+  white-space: nowrap; touch-action: manipulation;
 }
 .btn:hover:not(:disabled) { filter: brightness(1.12); }
 .btn:active:not(:disabled) { transform: scale(0.97); }
@@ -215,8 +215,10 @@ input, button { font-family: inherit; }
   min-width: 0;
   min-height: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   overflow: hidden;
   container-type: size;
 }
@@ -227,6 +229,7 @@ input, button { font-family: inherit; }
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 #boardCanvas {
   width: 100%;
@@ -236,15 +239,14 @@ input, button { font-family: inherit; }
   touch-action: manipulation;
 }
 
-/* Target Mode Bar floating cleanly at top of Center Board */
+/* Target Mode Bar sits cleanly above board without covering any hangar or track tile! */
 .target-bar-float {
-  position: absolute;
-  top: 4px; left: 50%; transform: translateX(-50%);
+  flex-shrink: 0;
   z-index: 35;
   max-width: 98%;
   border-radius: 12px;
-  padding: 6px 10px;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
+  padding: 5px 10px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px;
 }
 
 /* Column 3: Right (Superpower Card Grid + Thumb Action Controls) */
@@ -287,6 +289,7 @@ input, button { font-family: inherit; }
   background: linear-gradient(170deg, #163059 0%, #09152b 62%, #0e2240 100%);
   box-shadow: 0 5px 14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   cursor: pointer;
+  touch-action: manipulation;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
   overflow: hidden;
 }
@@ -352,6 +355,12 @@ input, button { font-family: inherit; }
   position: fixed; inset: 0; z-index: 130;
   background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(4px);
   display: flex; align-items: center; justify-content: center; padding: 12px;
+  touch-action: manipulation;
+}
+.modal-backdrop.non-blocking {
+  pointer-events: none;
+  background: rgba(2, 6, 23, 0.25);
+  backdrop-filter: none;
 }
 .hidden { display: none !important; }
 
@@ -410,8 +419,8 @@ input, button { font-family: inherit; }
   box-shadow: 0 0 42px rgba(244, 63, 94, 0.78), 0 16px 40px rgba(0,0,0,0.9);
 }
 .global-immune-box {
-  position: fixed; top: 46px; left: 50%; transform: translateX(-50%);
-  z-index: 140; width: min(480px, 90vw); border-radius: 16px; padding: 12px 14px;
+  position: fixed; top: 52%; left: 50%; transform: translate(-50%, -50%);
+  z-index: 140; width: min(460px, 90vw); border-radius: 16px; padding: 12px 14px;
   border: 2px solid #38bdf8;
   box-shadow: 0 0 42px rgba(56, 189, 248, 0.72), 0 16px 40px rgba(0,0,0,0.9);
 }

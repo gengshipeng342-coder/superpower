@@ -43,7 +43,8 @@ const ui = {
   codexCardId: 'move',
   wheelAnimAngle: 0,
   wheelAnimating: false,
-  diceAnimating: false
+  diceAnimating: false,
+  clockOffset: 0
 };
 
 // ==================== OFFLINE SOLO AI ENGINE (RUNS INSIDE ANDROID APK!) ====================
@@ -181,12 +182,15 @@ function dispatchAction(payload) {
 
 // ==================== STATE SYNC & CINEMATIC TRIGGERS ====================
 function handleStateUpdate(st) {
-  const prevPhase = ui.gameState?.phase;
+  if (st && st.serverTime) ui.clockOffset = st.serverTime - Date.now();
   ui.gameState = st;
 
-  if (st.currentPlayerId !== ui.myPlayerId || (st.phase !== 'SKILL_ASK' && st.phase !== 'ROLL_WAIT' && st.phase !== 'ROLL_CHOICE')) {
+  // Only clear card modal / target picker when turn leaves us or we've moved past the pre-roll phase!
+  // Do NOT wipe open modal when SKILL_ASK transitions to ROLL_WAIT/ROLL_CHOICE so player never loses taps!
+  const canStillUseSkill = st.currentPlayerId === ui.myPlayerId && (st.phase === 'SKILL_ASK' || st.phase === 'ROLL_WAIT' || st.phase === 'ROLL_CHOICE');
+  if (!canStillUseSkill) {
     if (ui.targetMode) ui.targetMode = null;
-    if (st.phase !== 'SKILL_ASK' && prevPhase === 'SKILL_ASK') ui.inspectCardUid = null;
+    if (ui.inspectCardUid) ui.inspectCardUid = null;
   }
 
   if (st.latestEvent && st.latestEvent.seq > ui.lastEventSeq) {
@@ -250,9 +254,13 @@ function diceFaceSVG(val, size = 96, extraCls = '') {
   </svg>`;
 }
 
+let diceStepTimer = null;
+let diceCloseTimer = null;
 function playFullDiceAnimation(playerName, finalVal, extraRoll) {
   const modal = document.getElementById('diceModal');
   if (!modal) return;
+  clearTimeout(diceStepTimer);
+  clearTimeout(diceCloseTimer);
   ui.diceAnimating = true;
   modal.classList.remove('hidden');
 
@@ -268,7 +276,7 @@ function playFullDiceAnimation(playerName, finalVal, extraRoll) {
           <div style="font-size:14px;font-weight:800;color:#e2e8f0;margin-top:8px;">【${escapeHtml(playerName)}】正在掷骰...</div>
         </div>`;
       tick++;
-      setTimeout(step, delays[tick - 1]);
+      diceStepTimer = setTimeout(step, delays[tick - 1]);
     } else {
       modal.innerHTML = `
         <div class="hud-panel" style="border-radius:26px;padding:24px 30px;max-width:360px;width:100%;border:2px solid ${finalVal === 6 ? '#facc15' : '#38bdf8'};box-shadow:0 0 60px ${finalVal === 6 ? 'rgba(250,204,21,0.55)' : 'rgba(56,189,248,0.55)'};text-align:center;">
@@ -276,7 +284,7 @@ function playFullDiceAnimation(playerName, finalVal, extraRoll) {
           <div style="height:114px;display:flex;align-items:center;justify-content:center;">${diceFaceSVG(finalVal, 96, 'impact-pop')}</div>
           <div style="font-size:26px;font-weight:900;color:#fff;margin-top:6px;">【${escapeHtml(playerName)}】掷出 <span style="color:${finalVal === 6 ? '#facc15' : '#38bdf8'}">${finalVal}</span> 点！</div>
         </div>`;
-      setTimeout(() => {
+      diceCloseTimer = setTimeout(() => {
         modal.classList.add('hidden');
         ui.diceAnimating = false;
         showBigBroadcast(
@@ -398,7 +406,7 @@ function renderPauseOverlay(st) {
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
-function secLeft(deadline) { return deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0; }
+function secLeft(deadline) { return deadline ? Math.max(0, Math.ceil((deadline - (Date.now() + ui.clockOffset)) / 1000)) : 0; }
 
 function renderCardDetailPanel(cardId, cardUid, canUseNow) {
   const card = CARD_DEFS[cardId];
@@ -616,7 +624,7 @@ function renderCommanderCard(st, seat) {
           <div style="display:flex;justify-content:space-between;font-size:11px;"><span style="color:#cbd5e1;font-weight:700;">🃏 ${p.handCount}张</span><span style="color:${f.hi};font-weight:800;">🏁 ${p.finishedCount}/4</span></div>
         </div>
       </div>
-      ${(myAl || hasTitan || p.wheelCharges > 0 || p.portalConverted) ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.1);display:flex;flex-wrap:wrap;gap:4px;">${myAl ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.6);color:#6ee7b7;font-size:10px;font-weight:800;">🤝 ${mm}:${ss}</span>` : ''}${hasTitan ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(250,204,21,0.22);border:1px solid rgba(250,204,21,0.6);color:#fef08a;font-size:10px;font-weight:800;">👑 替身</span>` : ''}${p.wheelCharges > 0 ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(245,158,11,0.22);border:1px solid rgba(245,158,11,0.6);color:#fde68a;font-size:10px;font-weight:800;">🎡×${p.wheelCharges}</span>` : ''}${p.portalConverted ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(129,140,248,0.25);border:1px solid #818cf8;color:#c7d2fe;font-size:10px;font-weight:800;">🌌 改道</span>` : ''}</div>` : ''}
+      ${(myAl || hasTitan || p.wheelCharges > 0 || p.portalConverted) ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.1);display:flex;flex-wrap:wrap;gap:4px;">${myAl ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.6);color:#6ee7b7;font-size:10px;font-weight:800;">🤝 <span class="js-ally-cd" data-expires="${myAl.expiresAt || 0}">${mm}:${ss}</span></span>` : ''}${hasTitan ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(250,204,21,0.22);border:1px solid rgba(250,204,21,0.6);color:#fef08a;font-size:10px;font-weight:800;">👑 替身</span>` : ''}${p.wheelCharges > 0 ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(245,158,11,0.22);border:1px solid rgba(245,158,11,0.6);color:#fde68a;font-size:10px;font-weight:800;">🎡×${p.wheelCharges}</span>` : ''}${p.portalConverted ? `<span style="padding:1px 6px;border-radius:6px;background:rgba(129,140,248,0.25);border:1px solid #818cf8;color:#c7d2fe;font-size:10px;font-weight:800;">🌌 改道</span>` : ''}</div>` : ''}
     </div>`;
 }
 
@@ -650,14 +658,14 @@ function renderGlobalImmuneOverlay(st) {
     <div class="global-immune-box hud-panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span style="font-size:12px;font-weight:900;color:#7dd3fc;">${stackLen === 0 ? '⚡ 全局 5 秒免疫手速窗（限1人先点先得！）' : `🔁 免疫套娃第 ${stackLen + 1} 层！`}</span>
-        <span style="font-size:15px;font-family:monospace;font-weight:900;color:#fde047;">⏱ ${left}s</span>
+        <span style="font-size:15px;font-family:monospace;font-weight:900;color:#fde047;">⏱ <span class="js-countdown" data-deadline="${play.expiresAt}">${left}</span>s</span>
       </div>
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
         <img src="./assets/${def.img}.jpg" style="width:48px;height:48px;border-radius:10px;object-fit:cover;border:2px solid ${def.color};"/>
         <div style="font-size:12px;color:#e2e8f0;"><strong style="color:${FACTION_META[play.seat].hi};">【${escapeHtml(play.playerName)}】</strong> 发动了 <strong style="color:${def.color};">【${play.cardName}】</strong>！</div>
       </div>
       <div style="display:flex;justify-content:flex-end;">
-        ${st.canClaimGlobalImmune ? `<button class="btn btn-cyan" onclick="window.__claimImmune()">🛡️ 抢先发动【免疫卡】！</button>` : `<span style="font-size:11px;color:#94a3b8;">等待持卡玩家响应（${left}秒后自动结算）...</span>`}
+        ${st.canClaimGlobalImmune ? `<button class="btn btn-cyan" onclick="window.__claimImmune()">🛡️ 抢先发动【免疫卡】！</button>` : `<span style="font-size:11px;color:#94a3b8;">等待持卡玩家响应（<span class="js-countdown" data-deadline="${play.expiresAt}">${left}</span>秒后自动结算）...</span>`}
       </div>
     </div>`;
 }
@@ -669,7 +677,7 @@ function renderPrivateBombDefense(st) {
     <div class="private-defense-box hud-panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span style="padding:2px 7px;border-radius:6px;background:rgba(244,63,94,0.24);border:1px solid #fb7185;color:#fda4af;font-size:10.5px;font-weight:900;">🔒 仅你可见 · 对手不知情</span>
-        <span style="font-size:15px;font-family:monospace;font-weight:900;color:#fde047;">⏱ ${left}s</span>
+        <span style="font-size:15px;font-family:monospace;font-weight:900;color:#fde047;">⏱ <span class="js-countdown" data-deadline="${def.expiresAt}">${left}</span>s</span>
       </div>
       <div style="font-size:14px;font-weight:900;color:#fff;margin-bottom:4px;">⚠️ 你已被【${escapeHtml(def.attackerName)}】轰炸！</div>
       <div style="font-size:11px;color:#cbd5e1;margin-bottom:10px;">放弃则无事发生不泄密；使用将瞬间<strong>全场暂停</strong>反击！</div>
@@ -711,7 +719,7 @@ function renderBattle(st) {
   // Left-bottom contextual turn guidance box (never overlaps board or top bar!)
   let phaseBoxHTML = '';
   if (st.phase === 'SKILL_ASK' && isMyTurn) {
-    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#facc15;"><div style="font-weight:900;color:#fde047;">⚡ 技能询问 (${left}s)</div><div style="color:#e2e8f0;margin-top:2px;">点右侧手牌查看详解并使用，或点「本轮不用」直接掷骰</div></div>`;
+    phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#facc15;"><div style="font-weight:900;color:#fde047;">⚡ 技能询问 (<span class="js-countdown" data-deadline="${st.phaseDeadline}">${left}</span>s)</div><div style="color:#e2e8f0;margin-top:2px;">点右侧手牌查看详解并使用，或点「本轮不用」直接掷骰</div></div>`;
   } else if (st.phase === 'ROLL_CHOICE' && isMyTurn) {
     phaseBoxHTML = `<div class="hud-panel phase-box" style="border-color:#f59e0b;"><div style="font-weight:900;color:#fde68a;">🎡 转盘次数 ×${me?.wheelCharges || 0}</div><div style="color:#e2e8f0;margin-top:2px;">可在右侧选择「掷骰子」或「量子转盘」</div></div>`;
   } else if (st.phase === 'MOVE_SELECT' && isMyTurn) {
@@ -845,7 +853,11 @@ function fitBoardSquare() {
   const center = document.querySelector('.col-center');
   const box = document.querySelector('.board-box');
   if (!center || !box) return;
-  const side = Math.max(180, Math.floor(Math.min(center.clientWidth, center.clientHeight) - 2));
+  const bar = center.querySelector('.target-bar-float');
+  const barH = bar ? (bar.offsetHeight + 6) : 0;
+  const availH = Math.max(160, center.clientHeight - barH - 2);
+  const availW = Math.max(160, center.clientWidth - 2);
+  const side = Math.floor(Math.min(availW, availH));
   box.style.width = `${side}px`;
   box.style.height = `${side}px`;
 }
@@ -996,11 +1008,20 @@ window.__openCodex = () => { ui.codexOpen = true; renderCodexModal(); };
 window.__closeCodex = () => { ui.codexOpen = false; renderCodexModal(); };
 window.__pickCodex = (id) => { ui.codexCardId = id; renderCodexModal(); };
 
+// Lightweight in-place countdown updater: NEVER rebuilds DOM so tablet/phone taps NEVER get dropped!
 setInterval(() => {
-  const st = ui.gameState;
-  if (!st || st.phase === 'LOBBY' || st.phase === 'FINISHED') return;
-  if (st.phase === 'SKILL_ASK' || st.phase === 'IMMUNE_WINDOW' || st.myBombDefense) render();
-}, 500);
+  document.querySelectorAll('.js-countdown').forEach(el => {
+    const dl = Number(el.getAttribute('data-deadline'));
+    if (dl) el.textContent = String(secLeft(dl));
+  });
+  document.querySelectorAll('.js-ally-cd').forEach(el => {
+    const ex = Number(el.getAttribute('data-expires'));
+    if (!ex) return;
+    const rem = secLeft(ex);
+    const mm = Math.floor(rem / 60), ss = String(rem % 60).padStart(2, '0');
+    el.textContent = `${mm}:${ss}`;
+  });
+}, 250);
 
 connectWS();
 render();
