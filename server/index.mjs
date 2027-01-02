@@ -187,6 +187,9 @@ attachWebSocketServer(server, (ws) => {
       case 'SKIP_SKILL':
         room.skipSkillAsk(meta.playerId);
         break;
+      case 'BEGIN_SKILL_PICK':
+        room.beginSkillPick(meta.playerId);
+        break;
       case 'PLAY_CARD':
         res = room.playActiveCard(meta.playerId, msg.cardUid, msg.params || {});
         if (res?.error) sendError(ws, res.error);

@@ -41,6 +41,7 @@ const ui = {
 
   inspectCardUid: null,
   prepFocusCardId: null,
+  skillPickUnlocked: false,
   moveCardSelectedPieceId: null,
   targetMode: null,
   showChat: true,
@@ -167,6 +168,7 @@ function dispatchAction(payload) {
     let res;
     switch (payload.type) {
       case 'SKIP_SKILL': r.skipSkillAsk(pid); break;
+      case 'BEGIN_SKILL_PICK': r.beginSkillPick(pid); break;
       case 'PLAY_CARD': res = r.playActiveCard(pid, payload.cardUid, payload.params || {}); break;
       case 'CLAIM_IMMUNE': res = r.claimGlobalImmune(pid); break;
       case 'ROLL_DICE': res = r.rollDice(pid); break;
@@ -208,11 +210,21 @@ function handleStateUpdate(st) {
   const prevTurnId = ui.gameState?.currentPlayerId;
   ui.gameState = st;
 
-  // Only clear card modal / target picker when turn leaves us or we've moved past the pre-roll phase!
-  const canStillUseSkill = st.currentPlayerId === ui.myPlayerId && (st.phase === 'SKILL_ASK' || st.phase === 'ROLL_WAIT' || st.phase === 'ROLL_CHOICE');
+  // Reset right-hand skill card unlock whenever turn changes or leaves SKILL_ASK
+  const inMySkillAsk = st.currentPlayerId === ui.myPlayerId && st.phase === 'SKILL_ASK';
+  if (!inMySkillAsk || prevTurnId !== st.currentPlayerId || prevPhase !== 'SKILL_ASK') {
+    if (!inMySkillAsk || prevTurnId !== st.currentPlayerId) {
+      ui.skillPickUnlocked = false;
+    }
+  }
+
+  // Only clear card modal / target picker when turn leaves us or we've moved past SKILL_ASK!
+  const canStillUseSkill = inMySkillAsk && ui.skillPickUnlocked;
   if (!canStillUseSkill) {
     if (ui.targetMode) ui.targetMode = null;
-    if (ui.inspectCardUid) ui.inspectCardUid = null;
+    if (ui.inspectCardUid && st.currentPlayerId === ui.myPlayerId && st.phase === 'SKILL_ASK') {
+      ui.inspectCardUid = null;
+    }
   }
 
   // 1. Movement SFX & crisp one-shot voice cues (never double-speak if a major broadcast/bomb also fires!)
@@ -861,20 +873,35 @@ function renderDecisionHub(st) {
       </div>`;
   }
 
-  // 4. SKILL_ASK — Big clear "是否使用技能 + 倒计时" prompt!
+  // 4. SKILL_ASK — Clean 2-choice prompt: "使用技能卡" (unlocks right hand) OR "直接掷骰子"!
   if (st.phase === 'SKILL_ASK' && isMyTurn) {
+    if (!ui.skillPickUnlocked) {
+      return `
+        <div class="hud-panel decision-hub hub-urgent-gold">
+          <div class="hub-top">
+            <span class="hub-badge" style="background:rgba(250,204,21,0.24);border-color:#facc15;color:#fde047;">⚡ 是否使用技能</span>
+            <span class="hub-timer">⏱ <span class="js-countdown" data-deadline="${st.phaseDeadline}">${left}</span>s</span>
+          </div>
+          <div class="hub-title" style="color:#fde047;">是否使用超能力技能？</div>
+          <div class="hub-desc">点击「使用技能卡」解锁右侧手牌进行选择，或直接掷骰子行动：</div>
+          <div class="hub-actions">
+            <button class="btn btn-gold hub-btn" onclick="window.__unlockSkillPick()">⚡ 使用技能卡</button>
+            ${me && me.wheelCharges > 0 ? `<button class="btn btn-green hub-btn" onclick="window.__useWheel()">🎡 直接启动转盘 (×${me.wheelCharges})</button>` : ''}
+            <button class="btn btn-cyan hub-btn" onclick="window.__rollDice()">🎲 直接掷骰子</button>
+          </div>
+        </div>`;
+    }
     return `
       <div class="hud-panel decision-hub hub-urgent-gold">
         <div class="hub-top">
-          <span class="hub-badge" style="background:rgba(250,204,21,0.24);border-color:#facc15;color:#fde047;">⚡ 轮到你决策</span>
+          <span class="hub-badge" style="background:rgba(16,185,129,0.24);border-color:#34d399;color:#6ee7b7;">🃏 已解锁选牌</span>
           <span class="hub-timer">⏱ <span class="js-countdown" data-deadline="${st.phaseDeadline}">${left}</span>s</span>
         </div>
-        <div class="hub-title" style="color:#fde047;">是否使用超能力技能？</div>
-        <div class="hub-desc">👉 想出牌请点右侧亮起「可用」的手牌查看并发动；不想出牌直接点下方按钮：</div>
+        <div class="hub-title" style="color:#6ee7b7;">请在右侧选择技能卡！</div>
+        <div class="hub-desc">👉 右侧亮起「可用」的超能力卡已解锁，点击即可查看并发动；临时不想出牌也可直接掷骰：</div>
         <div class="hub-actions">
-          <button class="btn btn-dark hub-btn" onclick="window.__skipSkill()">⏭️ 本轮不使用技能</button>
-          ${me && me.wheelCharges > 0 ? `<button class="btn btn-gold hub-btn" onclick="window.__useWheel()">🎡 启动量子转盘 (×${me.wheelCharges})</button>` : ''}
-          <button class="btn btn-cyan hub-btn" onclick="window.__rollDice()">🎲 跳过并直接掷骰子</button>
+          ${me && me.wheelCharges > 0 ? `<button class="btn btn-gold hub-btn" onclick="window.__useWheel()">🎡 改用量子转盘 (×${me.wheelCharges})</button>` : ''}
+          <button class="btn btn-dark hub-btn" onclick="window.__rollDice()">🎲 改为主动掷骰子</button>
         </div>
       </div>`;
   }
@@ -1076,6 +1103,8 @@ function renderBattle(st) {
   const myHand = me?.hand || [];
   const isMyTurn = st.currentPlayerId === ui.myPlayerId;
   const usableSet = new Set(st.myUsableCardIds || []);
+  const waitingSkillChoice = isMyTurn && st.phase === 'SKILL_ASK' && !ui.skillPickUnlocked;
+  const canPickRightCard = isMyTurn && st.phase === 'SKILL_ASK' && ui.skillPickUnlocked;
   const inspectedCard = ui.inspectCardUid ? myHand.find(c => c.uid === ui.inspectCardUid) : null;
 
   return `
@@ -1118,10 +1147,14 @@ function renderBattle(st) {
         </section>
 
         <!-- COL 3: RIGHT — CLEAN 2-COLUMN SUPERPOWER CARDS HAND -->
-        <aside class="hud-panel col-right">
+        <aside class="hud-panel col-right" style="${canPickRightCard ? 'border-color:rgba(250,204,21,0.78);box-shadow:0 0 22px rgba(250,204,21,0.22);' : ''}">
           <div class="right-title">
             <span>🃏 超能力手牌 (${myHand.length})</span>
-            <span style="font-size:10px;color:#94a3b8;">点牌看详解</span>
+            ${waitingSkillChoice
+              ? `<span style="font-size:10px;color:#fbbf24;font-weight:800;">🔒 先点左侧「使用」</span>`
+              : (canPickRightCard
+                  ? `<span style="font-size:10px;color:#6ee7b7;font-weight:800;">✨ 点亮牌发动</span>`
+                  : `<span style="font-size:10px;color:#94a3b8;">点牌看详解</span>`)}
           </div>
 
           <div class="hand-grid">
@@ -1130,11 +1163,12 @@ function renderBattle(st) {
               : myHand.map((item) => {
                   const c = CARD_DEFS[item.cardId];
                   const isSel = ui.inspectCardUid === item.uid;
-                  const usable = usableSet.has(item.cardId);
-                  return `<div class="sp-card ${isSel ? 'selected' : ''} ${isMyTurn && !usable && c.active ? 'disabled-card' : ''}" style="border-color:${isSel ? '#fde047' : c.color + 'cc'};" onclick="window.__clickHandCard('${item.uid}')">
+                  const usable = canPickRightCard && usableSet.has(item.cardId);
+                  const dimmed = waitingSkillChoice || (canPickRightCard && !usable && c.active);
+                  return `<div class="sp-card ${isSel ? 'selected' : ''} ${dimmed ? 'disabled-card' : ''}" style="border-color:${isSel ? '#fde047' : (usable ? '#facc15' : c.color + '88')};" onclick="window.__clickHandCard('${item.uid}')">
                     <div style="display:flex;justify-content:space-between;align-items:center;">
                       <span style="padding:1px 4px;border-radius:4px;font-size:9px;font-weight:900;background:${c.color}28;color:${c.color};">${c.type}</span>
-                      <span style="font-size:9px;font-weight:800;color:${usable ? '#fde047' : '#94a3b8'};">${usable ? '可用' : (c.active ? '待机' : '被动')}</span>
+                      <span style="font-size:9px;font-weight:800;color:${usable ? '#fde047' : '#94a3b8'};">${usable ? '可用' : (waitingSkillChoice ? '锁定' : (c.active ? '待机' : '被动'))}</span>
                     </div>
                     <div class="sp-card-art"><img src="./assets/${c.img}.jpg"/></div>
                     <div style="font-size:11px;font-weight:900;color:#fff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>
@@ -1161,7 +1195,7 @@ function renderBattle(st) {
         </div>
       </div>` : ''}
 
-    ${inspectedCard ? renderCardDetailPanel(inspectedCard.cardId, inspectedCard.uid, usableSet.has(inspectedCard.cardId)) : ''}
+    ${inspectedCard ? renderCardDetailPanel(inspectedCard.cardId, inspectedCard.uid, canPickRightCard && usableSet.has(inspectedCard.cardId)) : ''}
     ${renderPrepReadyModal(st)}
   `;
 }
@@ -1326,17 +1360,35 @@ window.__toggleAudio = () => {
   sound.cycleMode();
   document.querySelectorAll('.js-audio-btn').forEach(b => { b.textContent = sound.getModeLabel(); });
 };
-window.__skipSkill = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'SKIP_SKILL' }); };
+window.__skipSkill = () => { sound.playClick(); ui.skillPickUnlocked = false; ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'SKIP_SKILL' }); };
+window.__unlockSkillPick = () => {
+  sound.unlock();
+  sound.playCardSelect();
+  ui.skillPickUnlocked = true;
+  dispatchAction({ type: 'BEGIN_SKILL_PICK' });
+  render();
+};
 window.__moveCardStep = (steps) => {
   sound.playClick();
   dispatchAction({ type: 'MOVE_CARD_STEP', steps, pieceId: ui.moveCardSelectedPieceId });
 };
 window.__pickPrepCard = (cardId) => { sound.playCardSelect(); ui.prepFocusCardId = cardId; render(); };
 window.__confirmPrepReady = () => { sound.unlock(); sound.playPrepReady(); dispatchAction({ type: 'CONFIRM_PREP_READY' }); };
-window.__rollDice = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'ROLL_DICE' }); };
-window.__useWheel = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'USE_WHEEL' }); };
+window.__rollDice = () => { sound.unlock(); sound.playClick(); ui.skillPickUnlocked = false; ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'ROLL_DICE' }); };
+window.__useWheel = () => { sound.unlock(); sound.playClick(); ui.skillPickUnlocked = false; ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'USE_WHEEL' }); };
 window.__chooseWheelVal = (n) => { sound.playClick(); document.getElementById('wheelModal')?.classList.add('hidden'); dispatchAction({ type: 'WHEEL_CHOOSE', value: n }); };
-window.__clickHandCard = (uid) => { sound.playCardSelect(); ui.inspectCardUid = (ui.inspectCardUid === uid) ? null : uid; ui.targetMode = null; render(); };
+window.__clickHandCard = (uid) => {
+  const st = ui.gameState;
+  if (st && st.currentPlayerId === ui.myPlayerId && st.phase === 'SKILL_ASK' && !ui.skillPickUnlocked) {
+    sound.playClick();
+    showBigBroadcast('🔒 请先点击左侧【⚡ 使用技能卡】', '点击「使用技能卡」后才能选择右侧手牌，或点「直接掷骰子」行动！', '#facc15');
+    return;
+  }
+  sound.playCardSelect();
+  ui.inspectCardUid = (ui.inspectCardUid === uid) ? null : uid;
+  ui.targetMode = null;
+  render();
+};
 window.__cancelInspect = () => { sound.playClick(); ui.inspectCardUid = null; render(); };
 window.__confirmCard = (cardUid, cardId) => {
   sound.playClick();

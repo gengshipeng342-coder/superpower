@@ -375,6 +375,13 @@ export class GameRoom {
     this.enterRollPhase();
   }
 
+  beginSkillPick(playerId) {
+    const cur = this.getCurrentPlayer();
+    if (!cur || cur.id !== playerId || this.phase !== 'SKILL_ASK') return;
+    this.phaseDeadline = Date.now() + 25000;
+    this.sync();
+  }
+
   // ==================== DICE & QUANTUM WHEEL ====================
   rollDice(playerId) {
     const cur = this.getCurrentPlayer();
