@@ -375,8 +375,6 @@ function playFullDiceAnimation(playerName, finalVal, extraRoll) {
     if (tick < delays.length) {
       sound.playDiceTick();
       const face = ((tick * 2 + Math.floor(Math.random() * 5)) % 6) + 1;
-      sound.playDiceLand(finalVal);
-      sound.speak(`${playerName}掷出${finalVal}点${extraRoll ? '，再掷一次' : ''}`, false);
       modal.innerHTML = `
         <div class="hud-panel" style="border-radius:26px;padding:24px 30px;max-width:340px;width:100%;border:2px solid #38bdf8;text-align:center;">
           <div style="font-size:12px;font-weight:900;letter-spacing:0.2em;color:#7dd3fc;margin-bottom:10px;">🎲 全息骰子高速翻滚中...</div>
@@ -1295,7 +1293,7 @@ function onBoardCanvasClick(e) {
 }
 
 // ==================== GLOBAL HANDLERS ====================
-window.__startOffline = (n) => startOfflineSoloMatch(n);
+window.__startOffline = (n) => { sound.unlock(); startOfflineSoloMatch(n); };
 window.__toggleServerConfig = () => { ui.showServerConfig = !ui.showServerConfig; render(); };
 window.__saveServerUrl = () => {
   const el = document.getElementById('srvUrlInput');
@@ -1334,7 +1332,7 @@ window.__moveCardStep = (steps) => {
   dispatchAction({ type: 'MOVE_CARD_STEP', steps, pieceId: ui.moveCardSelectedPieceId });
 };
 window.__pickPrepCard = (cardId) => { sound.playCardSelect(); ui.prepFocusCardId = cardId; render(); };
-window.__confirmPrepReady = () => { sound.playPrepReady(); dispatchAction({ type: 'CONFIRM_PREP_READY' }); };
+window.__confirmPrepReady = () => { sound.unlock(); sound.playPrepReady(); dispatchAction({ type: 'CONFIRM_PREP_READY' }); };
 window.__rollDice = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'ROLL_DICE' }); };
 window.__useWheel = () => { sound.playClick(); ui.inspectCardUid = null; ui.targetMode = null; dispatchAction({ type: 'USE_WHEEL' }); };
 window.__chooseWheelVal = (n) => { sound.playClick(); document.getElementById('wheelModal')?.classList.add('hidden'); dispatchAction({ type: 'WHEEL_CHOOSE', value: n }); };

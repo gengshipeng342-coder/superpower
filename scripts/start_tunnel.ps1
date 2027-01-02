@@ -1,6 +1,7 @@
-﻿# Superpower Aeroplane Chess - Bulletproof One-Click Free Public Tunnel Launcher
-# Primary: Built-in Windows OpenSSH -> localhost.run (instant HTTPS + WebSocket, zero signup, immune to CF 429!)
+﻿# Superpower Aeroplane Chess - Verified One-Click Free Public Tunnel Launcher
+# Primary: Serveo (built-in Windows OpenSSH -> serveo.net, verified HTTPS + WebSocket, zero signup, no interstitial!)
 # Fallback: Cloudflare Quick Tunnel (cloudflared.exe)
+$Host.UI.RawUI.WindowTitle = '超能力飞行棋 · 异地公网穿透联机（游玩期间请勿关闭）'
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -32,16 +33,16 @@ function Show-ReadyBanner([string]$url) {
   Start-Process 'http://localhost:3088'
 }
 
-# 2. Primary route: localhost.run via built-in ssh.exe (fast, supports WebSocket, zero signup!)
+# 2. Primary route: serveo.net via built-in ssh.exe (verified HTTPS + WSS!)
 $sshExe = (Get-Command ssh -ErrorAction SilentlyContinue).Source
 if ($sshExe) {
-  Write-Host '  [2/2] 正在打通免费公网穿透专线 (线路1: localhost.run)，请稍等 3~8 秒...' -ForegroundColor Cyan
+  Write-Host '  [2/2] 正在打通免费公网穿透专线 (线路1: Serveo)，请稍等 3~8 秒...' -ForegroundColor Cyan
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $sshExe
-  $psi.Arguments = '-T -o StrictHostKeyChecking=no -o ServerAliveInterval=25 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -R 80:localhost:3088 nokey@localhost.run'
+  $psi.Arguments = '-o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:3088 serveo.net'
   $psi.UseShellExecute = $false
   $psi.RedirectStandardOutput = $true
-  $psi.RedirectStandardError = $true
+  $psi.RedirectStandardError = $false
   $psi.CreateNoWindow = $true
 
   $proc = New-Object System.Diagnostics.Process
@@ -52,11 +53,8 @@ if ($sshExe) {
   while (-not $proc.HasExited) {
     $line = $proc.StandardOutput.ReadLine()
     if ($null -eq $line) { break }
-    if (-not $foundUrl -and $line -match 'https://[a-zA-Z0-9.-]+\.lhr\.life') {
+    if (-not $foundUrl -and $line -match 'https://[a-zA-Z0-9.-]+\.(serveousercontent\.com|serveo\.net)') {
       $foundUrl = $Matches[0]
-      Show-ReadyBanner $foundUrl
-    } elseif (-not $foundUrl -and $line -match '([a-zA-Z0-9.-]+\.lhr\.life)') {
-      $foundUrl = 'https://' + $Matches[1]
       Show-ReadyBanner $foundUrl
     }
   }
@@ -74,10 +72,10 @@ if (-not (Test-Path $cfExe)) {
 Write-Host '  [2/2] 正在打通免费公网穿透专线 (线路2: Cloudflare)...' -ForegroundColor Cyan
 $psi2 = New-Object System.Diagnostics.ProcessStartInfo
 $psi2.FileName = $cfExe
-$psi2.Arguments = 'tunnel --url http://localhost:3088 --no-autoupdate'
+$psi2.Arguments = 'tunnel --url http://127.0.0.1:3088 --no-autoupdate'
 $psi2.UseShellExecute = $false
 $psi2.RedirectStandardError = $true
-$psi2.RedirectStandardOutput = $true
+$psi2.RedirectStandardOutput = $false
 $psi2.CreateNoWindow = $true
 
 $proc2 = New-Object System.Diagnostics.Process

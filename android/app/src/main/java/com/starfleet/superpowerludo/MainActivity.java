@@ -1,6 +1,7 @@
 package com.starfleet.superpowerludo;
 
 import android.os.Bundle;
+import android.webkit.WebView;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -10,9 +11,12 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(NativeTTSPlugin.class);
         super.onCreate(savedInstanceState);
         if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().clearCache(true);
+            WebView wv = this.bridge.getWebView();
+            wv.clearCache(true);
+            wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
         }
         hideSystemBars();
     }

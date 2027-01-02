@@ -1,5 +1,5 @@
-// Zero-Dependency Sci-Fi Sound Effects (Web Audio API) + Chinese Voice Broadcast Engine (Web Speech API)
-// Works 100% offline in LAN browsers, mobile browsers, and Android Capacitor APK!
+// Zero-Dependency Sci-Fi Sound Effects (Web Audio API) + Chinese Voice Broadcast Engine
+// Uses Native Android TextToSpeech Bridge (window.AndroidTTS) inside Android APK + Web Speech API in Browsers!
 
 class SoundEngine {
   constructor() {
@@ -11,21 +11,35 @@ class SoundEngine {
     this.isSpeaking = false;
     this._activeUtterance = null; // Prevent Chromium GC from dropping onend!
     this._speechWatchdog = null;
+    this._pumpTimer = null;
     this.lastSpokenText = '';
     this.lastSpokenAt = 0;
     this._bindUnlock();
     this._initVoices();
   }
 
+  _getCapacitorTTS() {
+    const p = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NativeTTS;
+    return (p && typeof p.speak === 'function') ? p : null;
+  }
+
+  unlock() {
+    this._ensureCtx();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if ('speechSynthesis' in window) {
+      try {
+        if (!this.zhVoice) this._pickZhVoice();
+        window.speechSynthesis.resume();
+      } catch {}
+    }
+  }
+
   _bindUnlock() {
-    const unlock = () => {
-      this._ensureCtx();
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-    };
-    window.addEventListener('pointerdown', unlock, { passive: true });
-    window.addEventListener('keydown', unlock, { passive: true });
+    const onGesture = () => this.unlock();
+    window.addEventListener('pointerdown', onGesture, { passive: true });
+    window.addEventListener('keydown', onGesture, { passive: true });
   }
 
   _ensureCtx() {
@@ -41,20 +55,22 @@ class SoundEngine {
     return this.ctx;
   }
 
+  _pickZhVoice() {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      const voices = window.speechSynthesis.getVoices() || [];
+      this.zhVoice =
+        voices.find(v => /zh[-_]?CN/i.test(v.lang) && /xiaoxiao|yunxi|ting|huihui|yaoyao|google|microsoft/i.test(v.name)) ||
+        voices.find(v => /zh[-_]?CN/i.test(v.lang)) ||
+        voices.find(v => /^zh/i.test(v.lang)) ||
+        null;
+    } catch {}
+  }
+
   _initVoices() {
     if (!('speechSynthesis' in window)) return;
-    const pick = () => {
-      try {
-        const voices = window.speechSynthesis.getVoices() || [];
-        this.zhVoice =
-          voices.find(v => /zh[-_]?CN/i.test(v.lang) && /xiaoxiao|yunxi|ting|huihui|yaoyao|google|microsoft/i.test(v.name)) ||
-          voices.find(v => /zh[-_]?CN/i.test(v.lang)) ||
-          voices.find(v => /^zh/i.test(v.lang)) ||
-          null;
-      } catch {}
-    };
-    pick();
-    try { window.speechSynthesis.onvoiceschanged = pick; } catch {}
+    this._pickZhVoice();
+    try { window.speechSynthesis.onvoiceschanged = () => this._pickZhVoice(); } catch {}
   }
 
   cycleMode() {
@@ -63,8 +79,8 @@ class SoundEngine {
     this.mode = order[(idx + 1) % order.length];
     localStorage.setItem('sl_audio_mode', this.mode);
     if (this.mode === 'mute' || this.mode === 'sfx') this.stopSpeech();
-    if (this.mode !== 'mute') this.playClick();
-    if (this.mode === 'all') this.speak('语音播报已开启');
+    if (this.mode !== 'mute') { this.unlock(); this.playClick(); }
+    if (this.mode === 'all') this.speak('语音播报已开启', true);
     return this.mode;
   }
 
@@ -83,6 +99,11 @@ class SoundEngine {
     this.isSpeaking = false;
     this._activeUtterance = null;
     clearTimeout(this._speechWatchdog);
+    clearTimeout(this._pumpTimer);
+    const capTTS = this._getCapacitorTTS();
+    if (capTTS) {
+      try { capTTS.stop().catch(() => {}); } catch {}
+    }
     try { window.speechSynthesis?.cancel(); } catch {}
   }
 
@@ -92,12 +113,14 @@ class SoundEngine {
 
     const text = this.speechQueue.shift();
     try {
+      if (!this.zhVoice) this._pickZhVoice();
+      try { window.speechSynthesis.resume(); } catch {}
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'zh-CN';
       if (this.zhVoice) u.voice = this.zhVoice;
-      u.rate = 1.12;
-      u.pitch = 1.03;
-      u.volume = 0.95;
+      u.rate = 1.1;
+      u.pitch = 1.02;
+      u.volume = 1.0;
       this._activeUtterance = u;
       this.isSpeaking = true;
 
@@ -123,11 +146,11 @@ class SoundEngine {
   }
 
   speak(rawText, urgentInterrupt = false) {
-    if (!this.voiceEnabled() || !('speechSynthesis' in window)) return;
+    if (!this.voiceEnabled()) return;
     // Strip emojis & decorative brackets so TTS sounds natural & crisp!
     const text = String(rawText || '')
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
-      .replace(/[【】★⚡🔥🎯📢🎲🎡💥🛡️👑🤝🌌⏳🌀🚀🏁📖💬😎🔒⚠️✅⏭️👆👇👉]/g, ' ')
+      .replace(/[【】★⚡🔥🎯📢🎲🎡💥🛡️👑🤝🌌⏳🌀🚀🏁📖💬😎🔒⚠️✅⏭️👆👇👉·]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     if (!text) return;
@@ -140,11 +163,23 @@ class SoundEngine {
     this.lastSpokenText = text;
     this.lastSpokenAt = now;
 
+    // 1) Native Android APK TextToSpeech Plugin (100% reliable offline & online on Android!)
+    const capTTS = this._getCapacitorTTS();
+    if (capTTS) {
+      try {
+        capTTS.speak({ text, interrupt: Boolean(urgentInterrupt) }).catch(() => {});
+        return;
+      } catch {}
+    }
+
+    // 2) Web Browser SpeechSynthesis Engine
+    if (!('speechSynthesis' in window)) return;
     if (urgentInterrupt) {
       // Only true tactical interrupts (Reflect Pause / Victory / Bomb) preempt current speech!
+      // Tiny 65ms delay after cancel() avoids Chromium's notorious synchronous cancel+speak silent-drop bug!
       this.stopSpeech();
       this.speechQueue.push(text);
-      this._pumpSpeech();
+      this._pumpTimer = setTimeout(() => this._pumpSpeech(), 65);
       return;
     }
 

@@ -928,90 +928,249 @@ export class BoardRenderer {
     }
   }
 
-  // ==================== 8. 3D-SHADED TOP-DOWN FIGHTER JETS ====================
+  // ==================== 8. 3D-SHADED TOP-DOWN FIGHTER JETS & TITAN DREADNOUGHT FLAGSHIP ====================
   _drawJet(ctx, x, y, rotDeg, seat, opts, t) {
     const { isTitan = false, hasEven = false, highlight = false, hlColor = '#38bdf8', mini = false, label = '' } = opts;
     const f = FACTION_META[seat];
-    const sc = mini ? 0.64 : (isTitan ? 1.52 : 1.12);
 
     ctx.save(); ctx.translate(x, y);
+
+    // Selection / move highlight ring
     if (highlight) {
-      const r = (isTitan ? 36 : 25) * (0.94 + 0.08 * Math.sin(t * 7));
-      ctx.save(); ctx.strokeStyle = hlColor; ctx.lineWidth = 3.2; ctx.setLineDash([6, 4]);
-      ctx.shadowColor = hlColor; ctx.shadowBlur = 14;
+      const r = (isTitan ? 41 : 25) * (0.94 + 0.08 * Math.sin(t * 7));
+      ctx.save(); ctx.strokeStyle = hlColor; ctx.lineWidth = isTitan ? 3.8 : 3.2; ctx.setLineDash([7, 4]);
+      ctx.shadowColor = hlColor; ctx.shadowBlur = 16;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
 
-    ctx.save(); ctx.translate(isTitan ? 7 : 4.5, isTitan ? 9 : 5.5); ctx.rotate(rotDeg * Math.PI / 180); ctx.scale(sc, sc);
-    ctx.fillStyle = 'rgba(2,6,18,0.62)';
-    ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(5, -6); ctx.lineTo(18, 5); ctx.lineTo(18, 10); ctx.lineTo(6, 7); ctx.lineTo(9, 15); ctx.lineTo(0, 12); ctx.lineTo(-9, 15); ctx.lineTo(-6, 7); ctx.lineTo(-18, 10); ctx.lineTo(-18, 5); ctx.lineTo(-5, -6); ctx.closePath(); ctx.fill(); ctx.restore();
+    if (isTitan) {
+      // ==================== UNMISTAKABLE HEAVY ARMORED TITAN DREADNOUGHT FLAGSHIP ====================
+      const sc = mini ? 0.68 : 1.38;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 5.2);
 
-    ctx.save(); ctx.rotate(rotDeg * Math.PI / 180); ctx.scale(sc, sc);
-    const fl = 9 + Math.sin(t * 28 + x) * 2.5;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    (isTitan ? [-8, -3.5, 3.5, 8] : [-3.8, 3.8]).forEach(nx => {
-      const fg = ctx.createLinearGradient(nx, 12, nx, 12 + fl);
-      fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.35, isTitan ? '#fde047' : f.hi); fg.addColorStop(1, 'rgba(56,189,248,0)');
-      ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(nx, 12 + fl * 0.45, 2.0, fl * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-    });
-    ctx.restore();
+      // 1) Radiant golden-faction invincible aura underneath the warship (visible from across the screen!)
+      if (!mini) {
+        ctx.save();
+        const auraR = 36 + pulse * 3.5;
+        const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, auraR);
+        aura.addColorStop(0, 'rgba(254,240,138,0.42)');
+        aura.addColorStop(0.55, `rgba(${f.rgb[0]},${f.rgb[1]},${f.rgb[2]},0.36)`);
+        aura.addColorStop(0.84, 'rgba(250,204,21,0.58)');
+        aura.addColorStop(1, 'rgba(250,204,21,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
 
-    const gL = ctx.createLinearGradient(-16, -14, 0, 14), gR = ctx.createLinearGradient(0, -14, 16, 14);
-    // Keep EVERY faction's own unmistakable color even when evolved into a Titan dreadnought!
-    gL.addColorStop(0, f.hi); gL.addColorStop(0.42, f.main); gL.addColorStop(1, f.mid);
-    gR.addColorStop(0, f.main); gR.addColorStop(0.5, f.mid); gR.addColorStop(1, f.deep);
+        // Bold solid + pulsing golden invincible perimeter ring
+        ctx.strokeStyle = `rgba(254,240,138,${0.72 + pulse * 0.28})`;
+        ctx.lineWidth = 2.6;
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
 
-    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-3.5, -10); ctx.lineTo(-6, -5); ctx.lineTo(-18, 4.5); ctx.lineTo(-17.5, 9.5); ctx.lineTo(-7, 6.5); ctx.lineTo(-5.5, 11); ctx.lineTo(-10, 14.5); ctx.lineTo(-9.5, 16.5); ctx.lineTo(-3.5, 14); ctx.lineTo(0, 15); ctx.closePath();
-    ctx.fillStyle = gL; ctx.fill(); ctx.strokeStyle = isTitan ? '#fde047' : '#ffffff'; ctx.lineWidth = isTitan ? 1.5 : 0.9; ctx.stroke();
-
-    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(3.5, -10); ctx.lineTo(6, -5); ctx.lineTo(18, 4.5); ctx.lineTo(17.5, 9.5); ctx.lineTo(7, 6.5); ctx.lineTo(5.5, 11); ctx.lineTo(10, 14.5); ctx.lineTo(9.5, 16.5); ctx.lineTo(3.5, 14); ctx.lineTo(0, 15); ctx.closePath();
-    ctx.fillStyle = gR; ctx.fill(); ctx.strokeStyle = isTitan ? '#facc15' : 'rgba(2,6,23,0.85)'; ctx.lineWidth = isTitan ? 1.5 : 0.9; ctx.stroke();
-
-    ctx.fillStyle = '#0f172a'; ctx.fillRect(-5.8, -4.5, 2.2, 8.5); ctx.fillRect(3.6, -4.5, 2.2, 8.5);
-    ctx.strokeStyle = isTitan ? '#fde047' : 'rgba(255,255,255,0.82)'; ctx.lineWidth = isTitan ? 1.9 : 1.3;
-    ctx.beginPath(); ctx.moveTo(-14.5, 4.5); ctx.lineTo(-7.5, -0.5); ctx.moveTo(14.5, 4.5); ctx.lineTo(7.5, -0.5); ctx.stroke();
-
-    ctx.fillStyle = '#1e293b'; ctx.strokeStyle = isTitan ? '#fde047' : f.hi; ctx.lineWidth = 0.7;
-    ctx.beginPath(); ctx.moveTo(-4, 5); ctx.lineTo(-6.2, 13.5); ctx.lineTo(-3.2, 13.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(4, 5); ctx.lineTo(6.2, 13.5); ctx.lineTo(3.2, 13.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    const cg = ctx.createLinearGradient(-2.5, -11, 2.5, -2);
-    cg.addColorStop(0, '#e0f2fe'); cg.addColorStop(0.45, '#0284c7'); cg.addColorStop(1, '#082f49');
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(0, -6.8, 2.5, 5.4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 0.7; ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(-0.8, -8.5, 0.8, 2.1, -0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-
-    if (isTitan && !mini) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const sg = ctx.createRadialGradient(-8, -8, 4, 0, 0, 32);
-      sg.addColorStop(0, 'rgba(254,249,195,0.06)'); sg.addColorStop(0.72, 'rgba(250,204,21,0.18)'); sg.addColorStop(0.95, 'rgba(253,224,71,0.72)'); sg.addColorStop(1, 'rgba(250,204,21,0)');
-      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.fill();
-      ctx.rotate(t * 0.55); ctx.strokeStyle = 'rgba(253,224,71,0.85)'; ctx.lineWidth = 1.5;
+      // 2) Heavy Dreadnought Drop Shadow
+      ctx.save(); ctx.translate(7.5, 9.5); ctx.rotate(rotDeg * Math.PI / 180); ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(2,6,18,0.72)';
       ctx.beginPath();
-      for (let i = 0; i < 6; i++) { const a = (i * 60) * Math.PI / 180; if (i === 0) ctx.moveTo(Math.cos(a) * 29, Math.sin(a) * 29); else ctx.lineTo(Math.cos(a) * 29, Math.sin(a) * 29); }
-      ctx.closePath(); ctx.stroke(); ctx.restore();
-      // Faction-colored Titan badge with golden invincible trim so every color's Titan is unmistakable!
-      const shortColor = { red: '红', blue: '蓝', green: '绿', yellow: '黄' }[seat] || '';
-      ctx.fillStyle = f.mid; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.5;
-      rrect(ctx, -31, -44, 62, 16, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.font = '900 9.5px "PingFang SC", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(`👑 ${shortColor}·替身`, 0, -33);
+      ctx.moveTo(0, -23); ctx.lineTo(7, -15); ctx.lineTo(11, -17); ctx.lineTo(14, -7);
+      ctx.lineTo(24, 2); ctx.lineTo(23, 11); ctx.lineTo(13, 10); ctx.lineTo(12, 17);
+      ctx.lineTo(5, 14); ctx.lineTo(0, 17); ctx.lineTo(-5, 14); ctx.lineTo(-12, 17);
+      ctx.lineTo(-13, 10); ctx.lineTo(-23, 11); ctx.lineTo(-24, 2); ctx.lineTo(-14, -7);
+      ctx.lineTo(-11, -17); ctx.lineTo(-7, -15);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+
+      // 3) Armored Twin-Hull Dreadnought Hull (faction-colored heavy armor + thick gold fortress trim!)
+      ctx.save(); ctx.rotate(rotDeg * Math.PI / 180); ctx.scale(sc, sc);
+
+      // 4 Roaring Golden-Plasma Quad Afterburners
+      const fl = 12 + Math.sin(t * 30 + x) * 3.2;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      [-10.5, -4.5, 4.5, 10.5].forEach(nx => {
+        const fg = ctx.createLinearGradient(nx, 14, nx, 14 + fl);
+        fg.addColorStop(0, '#ffffff');
+        fg.addColorStop(0.35, '#fde047');
+        fg.addColorStop(0.75, '#f59e0b');
+        fg.addColorStop(1, 'rgba(250,204,21,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.ellipse(nx, 14 + fl * 0.48, 2.5, fl * 0.58, 0, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.restore();
+
+      // Twin Forward Heavy Laser Cannons (pure gleaming gold + glowing tips)
+      ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 0.9;
+      rrect(ctx, -11.8, -19.5, 3.2, 11, 1.2); ctx.fill(); ctx.stroke();
+      rrect(ctx, 8.6, -19.5, 3.2, 11, 1.2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(-10.2, -19.5, 1.6, 0, Math.PI * 2); ctx.arc(10.2, -19.5, 1.6, 0, Math.PI * 2); ctx.fill();
+
+      // Wide Heavy Swept Fortress Wings (Gold Outer Armor Plate)
+      const goldGrad = ctx.createLinearGradient(-23, -10, 23, 12);
+      goldGrad.addColorStop(0, '#fef08a');
+      goldGrad.addColorStop(0.35, '#facc15');
+      goldGrad.addColorStop(0.7, '#d97706');
+      goldGrad.addColorStop(1, '#fef08a');
+      ctx.beginPath();
+      ctx.moveTo(0, -22); ctx.lineTo(8, -13); ctx.lineTo(13.5, -7);
+      ctx.lineTo(23.5, 1.5); ctx.lineTo(22.5, 10.5); ctx.lineTo(13, 9.5); ctx.lineTo(12, 16);
+      ctx.lineTo(5, 13.5); ctx.lineTo(0, 16.5); ctx.lineTo(-5, 13.5); ctx.lineTo(-12, 16);
+      ctx.lineTo(-13, 9.5); ctx.lineTo(-22.5, 10.5); ctx.lineTo(-23.5, 1.5);
+      ctx.lineTo(-13.5, -7); ctx.lineTo(-8, -13);
+      ctx.closePath();
+      ctx.fillStyle = goldGrad; ctx.fill();
+      ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.4; ctx.stroke();
+
+      // Heavy Faction-Colored Core Armor Deck (unmistakable Red / Blue / Green / Yellow identity!)
+      const gL = ctx.createLinearGradient(-17, -16, 0, 14);
+      gL.addColorStop(0, f.hi); gL.addColorStop(0.45, f.main); gL.addColorStop(1, f.mid);
+      const gR = ctx.createLinearGradient(0, -16, 17, 14);
+      gR.addColorStop(0, f.main); gR.addColorStop(0.55, f.mid); gR.addColorStop(1, f.deep);
+
+      ctx.beginPath();
+      ctx.moveTo(0, -18.5); ctx.lineTo(-5.8, -11); ctx.lineTo(-10.5, -5);
+      ctx.lineTo(-19.5, 2.5); ctx.lineTo(-18.8, 8); ctx.lineTo(-9.5, 6.5);
+      ctx.lineTo(-9, 12.8); ctx.lineTo(-4, 11); ctx.lineTo(0, 13.5);
+      ctx.closePath();
+      ctx.fillStyle = gL; ctx.fill();
+      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.1; ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, -18.5); ctx.lineTo(5.8, -11); ctx.lineTo(10.5, -5);
+      ctx.lineTo(19.5, 2.5); ctx.lineTo(18.8, 8); ctx.lineTo(9.5, 6.5);
+      ctx.lineTo(9, 12.8); ctx.lineTo(4, 11); ctx.lineTo(0, 13.5);
+      ctx.closePath();
+      ctx.fillStyle = gR; ctx.fill();
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.1; ctx.stroke();
+
+      // Bold Golden Chevrons on Wings (mark of 2x Speed Dreadnought!)
+      ctx.strokeStyle = '#fef9c3'; ctx.lineWidth = 2.0; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-16.5, 4.5); ctx.lineTo(-10, -0.5);
+      ctx.moveTo(16.5, 4.5); ctx.lineTo(10, -0.5);
+      ctx.stroke();
+
+      // Twin Armored Vertical Stabilizers
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.moveTo(-6, 4); ctx.lineTo(-8.5, 13.5); ctx.lineTo(-4.5, 13.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, 4); ctx.lineTo(8.5, 13.5); ctx.lineTo(4.5, 13.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Armored Golden-Crystal Command Bridge Dome
+      const cg = ctx.createRadialGradient(-1, -7.5, 1, 0, -5.5, 7);
+      cg.addColorStop(0, '#ffffff');
+      cg.addColorStop(0.35, '#fef08a');
+      cg.addColorStop(0.75, '#f59e0b');
+      cg.addColorStop(1, '#78350f');
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.ellipse(0, -5.5, 3.8, 6.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.0; ctx.stroke();
+
+      // Central Energy Reactor Core
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath(); ctx.arc(0, 4.5, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.restore();
+
+      // 4) Rotating Golden Hexagonal Invincible Fortress Shield + 6 Orbiting Energy Nodes!
+      if (!mini) {
+        ctx.save();
+        ctx.rotate(t * 0.85);
+        ctx.strokeStyle = 'rgba(254,240,138,0.95)';
+        ctx.lineWidth = 2.2;
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i * 60) * Math.PI / 180;
+          const hx = Math.cos(a) * 33.5, hy = Math.sin(a) * 33.5;
+          if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath(); ctx.stroke();
+
+        // 6 Glowing Golden Shield Nodes at Hex Vertices
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < 6; i++) {
+          const a = (i * 60) * Math.PI / 180;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * 33.5, Math.sin(a) * 33.5, 2.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 5) High-Contrast Crown Pill Badge: Faction Color + Gold Trim + "👑 红·替身×2"
+        const shortColor = { red: '红', blue: '蓝', green: '绿', yellow: '黄' }[seat] || '';
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+        ctx.fillStyle = f.deep;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.0;
+        rrect(ctx, -38, -48, 76, 18, 9);
+        ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '900 10.5px "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`👑${shortColor}·替身×2`, 0, -35.5);
+        ctx.restore();
+      }
+    } else {
+      // ==================== STANDARD SLEEK INTERCEPTOR FIGHTER JET ====================
+      const sc = mini ? 0.62 : 1.04;
+
+      ctx.save(); ctx.translate(4.5, 5.5); ctx.rotate(rotDeg * Math.PI / 180); ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(2,6,18,0.62)';
+      ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(5, -6); ctx.lineTo(18, 5); ctx.lineTo(18, 10); ctx.lineTo(6, 7); ctx.lineTo(9, 15); ctx.lineTo(0, 12); ctx.lineTo(-9, 15); ctx.lineTo(-6, 7); ctx.lineTo(-18, 10); ctx.lineTo(-18, 5); ctx.lineTo(-5, -6); ctx.closePath(); ctx.fill(); ctx.restore();
+
+      ctx.save(); ctx.rotate(rotDeg * Math.PI / 180); ctx.scale(sc, sc);
+      const fl = 8 + Math.sin(t * 28 + x) * 2.2;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      [-3.8, 3.8].forEach(nx => {
+        const fg = ctx.createLinearGradient(nx, 12, nx, 12 + fl);
+        fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.35, f.hi); fg.addColorStop(1, 'rgba(56,189,248,0)');
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(nx, 12 + fl * 0.45, 1.9, fl * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.restore();
+
+      const gL = ctx.createLinearGradient(-16, -14, 0, 14), gR = ctx.createLinearGradient(0, -14, 16, 14);
+      gL.addColorStop(0, f.hi); gL.addColorStop(0.42, f.main); gL.addColorStop(1, f.mid);
+      gR.addColorStop(0, f.main); gR.addColorStop(0.5, f.mid); gR.addColorStop(1, f.deep);
+
+      ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-3.5, -10); ctx.lineTo(-6, -5); ctx.lineTo(-18, 4.5); ctx.lineTo(-17.5, 9.5); ctx.lineTo(-7, 6.5); ctx.lineTo(-5.5, 11); ctx.lineTo(-10, 14.5); ctx.lineTo(-9.5, 16.5); ctx.lineTo(-3.5, 14); ctx.lineTo(0, 15); ctx.closePath();
+      ctx.fillStyle = gL; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.9; ctx.stroke();
+
+      ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(3.5, -10); ctx.lineTo(6, -5); ctx.lineTo(18, 4.5); ctx.lineTo(17.5, 9.5); ctx.lineTo(7, 6.5); ctx.lineTo(5.5, 11); ctx.lineTo(10, 14.5); ctx.lineTo(9.5, 16.5); ctx.lineTo(3.5, 14); ctx.lineTo(0, 15); ctx.closePath();
+      ctx.fillStyle = gR; ctx.fill(); ctx.strokeStyle = 'rgba(2,6,23,0.85)'; ctx.lineWidth = 0.9; ctx.stroke();
+
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(-5.8, -4.5, 2.2, 8.5); ctx.fillRect(3.6, -4.5, 2.2, 8.5);
+      ctx.strokeStyle = 'rgba(255,255,255,0.82)'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(-14.5, 4.5); ctx.lineTo(-7.5, -0.5); ctx.moveTo(14.5, 4.5); ctx.lineTo(7.5, -0.5); ctx.stroke();
+
+      ctx.fillStyle = '#1e293b'; ctx.strokeStyle = f.hi; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(-4, 5); ctx.lineTo(-6.2, 13.5); ctx.lineTo(-3.2, 13.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4, 5); ctx.lineTo(6.2, 13.5); ctx.lineTo(3.2, 13.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      const cg = ctx.createLinearGradient(-2.5, -11, 2.5, -2);
+      cg.addColorStop(0, '#e0f2fe'); cg.addColorStop(0.45, '#0284c7'); cg.addColorStop(1, '#082f49');
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(0, -6.8, 2.5, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(-0.8, -8.5, 0.8, 2.1, -0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
 
     if (hasEven && !mini) {
+      const ex = isTitan ? 24 : 15, ey = isTitan ? -22 : -14;
       ctx.fillStyle = '#083344'; ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(15, -14, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex, ey, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#67e8f9'; ctx.font = '900 9.5px "PingFang SC", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('偶', 15, -11);
+      ctx.fillText('偶', ex, ey + 3);
     }
 
     if (label && !mini) {
+      const ly = isTitan ? 32 : 22;
       ctx.fillStyle = 'rgba(2,6,23,0.94)'; ctx.strokeStyle = hlColor; ctx.lineWidth = 1.2;
       const tw = Math.max(54, label.length * 10.5 + 14);
-      rrect(ctx, -tw / 2, 22, tw, 17, 8.5); ctx.fill(); ctx.stroke();
+      rrect(ctx, -tw / 2, ly, tw, 17, 8.5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ffffff'; ctx.font = 'bold 9.5px "PingFang SC", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(label, 0, 33.5);
+      ctx.fillText(label, 0, ly + 11.5);
     }
     ctx.restore();
   }
